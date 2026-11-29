@@ -77,6 +77,7 @@ namespace SephPlanner.Plugin
         private bool _cachedAutoPlaceQueryVerified;
         private bool _cachedAutoPlaceNetServer;
         private bool _cachedAutoPlaceNetClient;
+        private bool _cachedAutoPlaceDowned;
         private Vector2 _moveSavedMargin;
         private float _hideToastUntil;
         private DiagnosticCapture _pendingDiagnostic;
@@ -1313,6 +1314,7 @@ namespace SephPlanner.Plugin
             var queryVerified = CatalogDump.QueryVerificationPassed();
             var netServer = NetworkServer.active;
             var netClient = NetworkClient.active;
+            var downed = LocalPlayerDowned();
             if (_cachedAutoPlacePoll == _pollRevision &&
                 ReferenceEquals(_cachedAutoPlaceSnapshot, _lastSnapshot) &&
                 ReferenceEquals(_cachedAutoPlaceLatest, latest) &&
@@ -1328,7 +1330,8 @@ namespace SephPlanner.Plugin
                 _cachedAutoPlaceVerification == _simulationVerification &&
                 _cachedAutoPlaceQueryVerified == queryVerified &&
                 _cachedAutoPlaceNetServer == netServer &&
-                _cachedAutoPlaceNetClient == netClient)
+                _cachedAutoPlaceNetClient == netClient &&
+                _cachedAutoPlaceDowned == downed)
                 return _cachedAutoPlaceAllowed;
 
             _cachedAutoPlacePoll = _pollRevision;
@@ -1347,6 +1350,7 @@ namespace SephPlanner.Plugin
             _cachedAutoPlaceQueryVerified = queryVerified;
             _cachedAutoPlaceNetServer = netServer;
             _cachedAutoPlaceNetClient = netClient;
+            _cachedAutoPlaceDowned = downed;
             _cachedAutoPlaceAllowed = AutoPlaceAvailability(
                 _lastSnapshot, state, _currentPlacementFingerprint, _currentCatalogGeneration).Allowed;
             return _cachedAutoPlaceAllowed;
@@ -1501,9 +1505,15 @@ namespace SephPlanner.Plugin
                 Downed = LocalPlayerDowned(),
             });
 
+        /// <summary>
+        /// 안내 줄이 프레임마다 부르므로 <see cref="GameReader.FindLocalPlayer"/> 의 씬 훑기 폴백(4ms 대)을 타지 않는다.
+        /// 접속 초기화 중이라 아바타를 못 찾으면 쓰러지지 않은 것으로 본다 - 실제 적용은
+        /// <see cref="PlanApplier"/> 가 찾은 아바타의 사망을 다시 본다.
+        /// </summary>
         private static bool LocalPlayerDowned()
         {
-            var avatar = GameReader.FindLocalPlayer();
+            var identity = NetworkClient.localPlayer;
+            var avatar = identity != null ? identity.GetComponent<PlayerAvatar>() : null;
             return avatar != null && avatar.IsDead;
         }
 
