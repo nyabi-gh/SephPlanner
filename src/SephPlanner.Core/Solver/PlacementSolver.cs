@@ -1109,8 +1109,8 @@ namespace SephPlanner.Core.Solver
                 }
                 else
                 {
-                    // 부모를 연속 구간으로 나눠 맡기고 구간 순서대로 이어 붙인다. 한 스레드가 부모 순서대로
-                    // 펼친 것과 같은 순서라야 한다 - 고르기의 정렬이 안정 정렬이 아니다.
+                    // 부모를 연속 구간으로 나눠 맡긴다. 이어 붙이는 순서는 결과를 바꾸지 않는다 -
+                    // 고르기가 동점까지 부모·좌표·회전으로 순서를 정한다.
                     var currentBeam = beam;
                     var tablet = index;
                     try
@@ -1196,8 +1196,8 @@ namespace SephPlanner.Core.Solver
             List<(TabletPlacement Placement, PlacementQuality Score, int Parent)> expanded,
             List<List<TabletPlacement>> beam, SolverOptions options)
         {
-            // List.Sort 는 불안정 IntroSort 라 동점 순서가 런타임 구현에 따라 달라진다.
-            // 0.6.8 부터는 부모·좌표·회전 순으로 동점을 고정해 .NET/Mono 간 재현 결과를 일치시킨다.
+            // List.Sort 는 불안정 IntroSort 라 동점 순서가 입력 순서와 런타임 구현에 따라 달라질 수 있다.
+            // 부모·좌표·회전으로 동점을 고정해 게임(Mono)과 재현 도구(.NET)가 같은 배치를 고르게 한다.
             expanded.Sort((a, b) =>
             {
                 var order = b.Score.CompareTo(a.Score);
