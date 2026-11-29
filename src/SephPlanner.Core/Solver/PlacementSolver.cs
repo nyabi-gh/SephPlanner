@@ -1196,6 +1196,8 @@ namespace SephPlanner.Core.Solver
             List<(TabletPlacement Placement, PlacementQuality Score, int Parent)> expanded,
             List<List<TabletPlacement>> beam, SolverOptions options)
         {
+            // List.Sort 는 불안정 IntroSort 라 동점 순서가 런타임 구현에 따라 달라진다.
+            // 0.6.8 부터는 부모·좌표·회전 순으로 동점을 고정해 .NET/Mono 간 재현 결과를 일치시킨다.
             expanded.Sort((a, b) =>
             {
                 var order = b.Score.CompareTo(a.Score);

@@ -12,6 +12,7 @@ namespace SephPlanner.Core.Solver
             double familiarity, double scoreStep)
         {
             // 눈금은 견줄 때가 아니라 만들 때 씌운다 - 견주는 쪽은 CompareTo 라 눈금을 받을 자리가 없다.
+            // 허용 오차 비교는 추이성을 깨 List.Sort 에서 정렬이 흔들릴 수 있으므로 생성 시 양자화해 정확 비교한다.
             value = Quantize(OnScale(value, scoreStep));
             RetentionFailures = retentionFailures;
             ActivationFailures = activationFailures;
