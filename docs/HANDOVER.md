@@ -4,43 +4,20 @@
 둘이 어긋나면 STATUS 를 믿는다. 세션마다 이 파일을 통째로 덮어쓴다 - 날짜별로 쌓지 않고, 제보별 조사 경위도
 여기 남기지 않는다(결론은 해당 문서에, 경위는 커밋 메시지에).
 
-## 2026-11-24 - 1.0.33·BepInEx 판 정리 (Mac)
+## 2026-11-29 - v0.6.8 종합 개선 (보안·성능·동시성·UI/UX·문서)
 
-사용자 결정으로 0.6.7 부터 게임 1.1 이상, 창작마당에만 낸다. 모두 `main` 에 있다.
+0.6.7 이 창작마당에 게시된 상태를 유지하고 0.6.8 개발 사이클을 열어 종합 분석의 P0·P1 항목을 일괄 반영했다.
 
-- **0.6.6 은 이미 공개돼 있었다**(GitHub 2026-11-19 08:03 UTC, ZIP 둘). STATUS 를 바로잡고 판을 0.6.7 로 열었다. 창작마당에
-  올렸는지는 기록이 없다.
-- **1.0.33 지원을 내렸다.** 게임사가 1.1 로 강제 업데이트해 1.0.33 은 할 수 없다(사용자 확인) - 그래서 1.0.33 사용자에게
-  0.6.7 을 막는 업데이트 차단은 만들지 않았다. 플러그인은 나침반·개인 합성기·합치기 레시피를 이름 대신 직접 읽는다(1.1.4
-  디컴파일로 필드 확인). Core 의 1.0.33 침 규칙은 옛 재현 자료를 위해 남겼다(사용자 결정, ROADMAP 4번).
-- **BepInEx 판을 지웠다.** 창작마당 판을 `src/SephPlanner.Plugin` 으로 합치고(`WorkshopHost/`, `package/`)
-  `src/SephPlanner.Workshop`·`BepInExHost`(게임 안 업데이트 포함)·`third-party`·ZIP 설치 안내·로더 스크립트를 지웠다.
-  옛 BepInEx 판 설정 가져오기(`BepInExConfigImport`)는 남겼다. `make-release.ps1` 은 이제 패키지를 `WorkshopLocal` 에 놓고
-  CHANGELOG 절을 변경 사항 글로 뽑는다. **GitHub 릴리스는 만들지 않는다** - 0.6.6 의 게임 안 업데이트가 없는 ZIP 을 찾다 실패한다.
-- **개발사가 요청한 제보 안내가 창작마당 쪽에 없었다**(2026-09-03 요청, 그동안 ZIP 의 `INSTALL.txt` 에만 있었다). README
-  다섯 언어와 창작마당 설명글에 넣었다.
-- **창작마당 설명글이 저절로 올라간다.** 설명글을 `src/SephPlanner.Plugin/workshop-description.txt` 로 옮기고, 패키지를 지을 때
-  `metadata.json` 의 `default` 에 넣는다(게임은 올릴 때 이것을 쓴다). 이제 올린 뒤 손으로 붙여 넣지 않는다.
-- **이 Mac 에는 `uploadticket.json` 이 없다.** 여기서 올리면 새 글이 생긴다. 표가 있는 Windows 에서 올리거나 그 파일을 옮겨 온다.
-- `check.ps1`(1.1.4)이 마지막 트리에서 통과했다(1133개). 바뀐 코드는 게임에서 못 봤다.
+- **진단 서버·보안:** ZIP 헤더 길이 검증 및 64 KB 초기 버퍼 상한, `report.json` 128 KB 개별 제한, 스트리밍 해시 검증과 관리자 경로 속도 제한 및 스트림 다운로드, 메모 요약 캐시, 로그 마스킹 락 분리·타임아웃 폴백·JSON/쿼리 토큰 마스킹 확장.
+- **코어 성능·동시성·정확성:** `OfferAdvisor.Clone` 보호 활성화 캐싱, `TabletSimulator.RunInto` 고정 석판 분리 오버로드, `Describe` 이중 `ScoreOf` 제거, `HungarianAssignment` ThreadStatic 버퍼 및 NaN 방어, `PlacementQuality` 양자화 추이성 및 빔 정렬 결정론, `Localization.Scope` 비동기 격리, `Parallel.For` 취소 및 예외 평탄화, `PlanExtensions` 방어 복사 및 노트 상한, `ApplyPlanRoutine` 중복 문구 제거 및 `ApplyPlanValidator` 불변성 검사.
+- **플러그인·UI/UX·접근성:** `OnDestroy` null 가드, `StopDiagnostics` 비동기 해제 분리, 1.1 비호환 Legacy Input 제거, `UpdateNativePanel`·`Guide`·`UpdateHover` 프레임당 할당 제거, 진단 알림의 HUD 점유 해소, `NativeHud` 자동 재클램프·축소·빈 상태 줄바꿈, 게임패드 X 버튼 역순 조작 및 포커스 복구·빠른 동작 확장, WCAG AA 4.5:1 대비 상향 및 비색상 기호 병기, 다국어 고정 폭 잘림 해소.
+- **CI·문서:** `.gitignore` 에 `uploadticket.json` 추가, CI 버전 검증·`Plugin.Net` 포맷·캐시·동시성 제어 추가, Release `PathMap`/`DebugType none`, 0.6.7 전환 이후 낡은 문서와 `audit-effects.py` 현행화.
 
 ## 다음 세션
 
-1. **0.6.7 올리기**(사용자, Windows). 태그 `v0.6.7` 은 `ada5937` 에 있고, 그 뒤 `78eb88e`(설명글을 MSBuild 안에서 짓기)가
-   있어 태그를 `main` 끝으로 옮겨야 `make-release.ps1` 이 돈다(아직 아무 데도 올리지 않은 판). `uploadticket.json` 이 있는
-   Windows 게임 폴더에서 `make-release.ps1` 뒤 게임에서 올리고, Steam 글 설명이 새 설명글(ZIP 판 종료, 제보 안내)로 바뀌었는지,
-   STATUS 에 올린 날짜·접수 번호를 적는다.
-2. **0.6.7 실기**(게임, 사용자). STATUS 표의 0.6.7 줄 둘(합친 창작마당 판, 1.1 클래스 직접 읽기)과 확장 모드 줄.
-3. GitHub 릴리스는 만들지 않는다.
-4. **0.6.6 실기와 배포 기록**(사용자). STATUS 표의 0.6.6 줄 다섯, 창작마당 0.6.5·0.6.6 의 올린 날짜·접수 번호.
-5. **진단 서버 배포**(사용자). 템플릿이 있는 기계에서 `package-diagnostics.ps1`.
-6. **멀티 실기는 구독한 사본으로 한다.** BepInEx 판이 없어졌고 `WorkshopLocal` 사본은 멀티를 막는다.
-7. **모드 창을 닫으면 시간이 흐르는 줄**(게임). 게임 `UI_PausePanel` 이 닫을 때 `ResetTimeScaleTo1` 을 부른다(1.1.4 디컴파일).
-8. **F9 로 새 측정 덤프**(게임, 사용자). Windows 의 덤프가 형식 27 이라 DataTool `--check`·`--churn`·`--replay` 가 멈춘다.
-9. **다음 코드 작업은 검토 4-3.** "못 박힌 아티팩트도 빔의 `Items` 에 들어가 빈 칸 하나를 차지한다". 점수가 바뀌면 Windows
-   재현 대조(53건)가 필요하다.
-10. 이전 인계에서 남은 것: 창 크기·외부 확장 통로 실기, 기여자 답장(사용자), 검토 10절 5·6단계, 제거·인챈트 조언의 후보
-    나누기(PERFORMANCE 1c), RESEARCH 의 솔버 설명 옮기기(사용자), 조건 칸이 낡은 석판(ROADMAP).
+1. **진단 서버 재배포**(사용자). 배포 템플릿이 있는 환경에서 `scripts/package-diagnostics.ps1` 을 실행해 0.6.8 보안 패치(ZIP 헤더 상한, `report.json` 128 KB 제한, 관리자 경로 속도 제한)를 서버에 반영한다.
+2. **0.6.8 실기 확인 및 창작마당 배포**(사용자). HUD 알림·해상도 클램프·게임패드 X 버튼·접근성 대비·다국어 폭을 게임에서 확인한 뒤 `v0.6.8` 태그와 `make-release.ps1` 으로 창작마당에 올린다. GitHub 릴리스는 만들지 않는다.
+3. **남은 중기 과제:** `PlacementSolver`·`Plugin` 분해, Core 4방향 순환 의존성 해소, 검토 4-3(고정 아티팩트 앵커 인덱스), `DataTool` `MetadataLoadContext` 전환, `STATUS.md` 미검증 항목 소화.
 
 **문서를 새로 만들기 전에** STATUS 의 문서 지도에 들어갈 자리가 있는지 먼저 본다. 날짜가 붙은 보고서 파일은
 만들지 않는다.

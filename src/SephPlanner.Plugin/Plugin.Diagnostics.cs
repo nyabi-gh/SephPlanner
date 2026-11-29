@@ -29,29 +29,36 @@ namespace SephPlanner.Plugin
         private readonly AutomaticDiagnosticPolicy _automaticPolicy = new AutomaticDiagnosticPolicy();
         private object _automaticIncident;
         private string _automaticIncidentLog;
+        private string _automaticIncidentKey;
         private DiagnosticUploadClient _diagnosticClient;
         private CancellationTokenSource _diagnosticCancellation;
         // 화면 문장과 로그 문장. 문장 형식(Phrase)으로 들지 않는 것은 필드 형식이 클래스를 올릴 때 풀려서다(_guideLanguage).
         private Task<(string Shown, string Logged)> _diagnosticTask;
         private readonly DiagnosticUploadThrottle _diagnosticThrottle = new DiagnosticUploadThrottle(DiagnosticUploadThrottle.DefaultInterval);
+        private readonly DiagnosticUploadThrottle _automaticThrottle = new DiagnosticUploadThrottle(DiagnosticUploadThrottle.DefaultInterval);
+        private EventHandler _automaticConsentChanged;
+        private EventHandler _manualConsentChanged;
         private void StartDiagnostics()
         {
             _diagnosticWindow = new DiagnosticConsentWindow(ChooseDiagnosticConsent, CancelDiagnostic);
             _automaticDiagnosticWindow = new DiagnosticConsentWindow(ChooseAutomaticDiagnosticConsent,
                 () => _automaticPromptShown = true, automatic: true);
-            _settings.AutomaticDiagnosticConsent.SettingChanged += (_, _) =>
+            _automaticConsentChanged = (_, _) =>
             {
                 if (_settings.AutomaticDiagnosticAllowed) return;
                 _automaticIncident = null;
                 _automaticIncidentLog = null;
+                _automaticIncidentKey = null;
                 if (_automaticUpload) _diagnosticCancellation?.Cancel();
             };
+            _settings.AutomaticDiagnosticConsent.SettingChanged += _automaticConsentChanged;
             _noteWindow = new DiagnosticNoteWindow(FinishDiagnostic, CancelDiagnostic);
             _diagnosticClient = new DiagnosticUploadClient();
-            _settings.DiagnosticConsent.SettingChanged += (_, _) =>
+            _manualConsentChanged = (_, _) =>
             {
                 if (!_automaticUpload && !_settings.DiagnosticUploadAllowed) _diagnosticCancellation?.Cancel();
             };
+            _settings.DiagnosticConsent.SettingChanged += _manualConsentChanged;
             _settings.ReviewDiagnostics = () => OpenDiagnosticConsent(null);
             _settings.ReviewAutomaticDiagnostics = OpenAutomaticDiagnosticConsent;
             _settings.WithdrawDiagnostics = () => WithdrawConsent(
@@ -82,9 +89,36 @@ namespace SephPlanner.Plugin
 
         private void StopDiagnostics()
         {
-            _diagnosticCancellation?.Cancel();
-            _diagnosticCancellation?.Dispose();
-            _diagnosticClient?.Dispose();
+            if (_settings != null)
+            {
+                if (_automaticConsentChanged != null) _settings.AutomaticDiagnosticConsent.SettingChanged -= _automaticConsentChanged;
+                if (_manualConsentChanged != null) _settings.DiagnosticConsent.SettingChanged -= _manualConsentChanged;
+            }
+            var cancellation = _diagnosticCancellation;
+            var client = _diagnosticClient;
+            var task = _diagnosticTask;
+            _diagnosticCancellation = null;
+            _diagnosticClient = null;
+            _diagnosticTask = null;
+            _automaticUpload = false;
+            try { cancellation?.Cancel(); }
+            catch (ObjectDisposedException) { }
+            if (task == null || task.IsCompleted)
+            {
+                cancellation?.Dispose();
+                client?.Dispose();
+            }
+            else
+            {
+                // 진행 중인 전송 작업이 종료된 뒤에 해제해 ObjectDisposedException 과 종료 시점 경합을 막는다.
+                _ = task.ContinueWith(_ =>
+                {
+                    try { cancellation?.Dispose(); }
+                    catch (ObjectDisposedException) { }
+                    try { client?.Dispose(); }
+                    catch (ObjectDisposedException) { }
+                }, TaskScheduler.Default);
+            }
             _diagnosticWindow?.Destroy();
             _automaticDiagnosticWindow?.Destroy();
             _noteWindow?.Destroy();
@@ -175,14 +209,16 @@ namespace SephPlanner.Plugin
         private bool AutomaticQueueBlocked() =>
             !_settings.AutomaticDiagnosticAllowed || _automaticIncident != null ||
             _diagnosticTask != null || _pendingDiagnostic != null || AnsweringWindowOpen() ||
-            !_diagnosticThrottle.Ready;
+            !_automaticThrottle.Ready;
 
         private bool TryQueueAutomaticDiagnostic(string stage, string detail, PlanFailure failure, string sameCause)
         {
             if (AutomaticQueueBlocked()) return true;
             var redacted = _diagnosticLog.Redact(detail);
             var key = sameCause == null ? redacted : _diagnosticLog.Redact(sameCause);
-            if (!_automaticPolicy.TryAccept(stage + "|" + key, _diagnosticThrottle, out var later)) return later;
+            var fullKey = stage + "|" + key;
+            if (!_automaticPolicy.CanAccept(fullKey, _automaticThrottle, out var later)) return later;
+            _automaticIncidentKey = fullKey;
             _automaticIncident = new
             {
                 Trigger = "automatic",
@@ -211,15 +247,19 @@ namespace SephPlanner.Plugin
             if (_automaticIncident == null) return;
             var incident = _automaticIncident;
             var log = _automaticIncidentLog;
+            var key = _automaticIncidentKey;
             _automaticIncident = null;
             _automaticIncidentLog = null;
+            _automaticIncidentKey = null;
             if (!_settings.AutomaticDiagnosticAllowed || _diagnosticTask != null || _pendingDiagnostic != null) return;
             try
             {
+                if (key != null && !_automaticPolicy.CanAccept(key, _automaticThrottle, out _)) return;
                 var capture = CollectDiagnostic();
                 capture.Finish(PluginIdentity.Describe(),
                     ReplayPreferences.From(Preferences()), incident: incident, incidentLog: log,
                     extensions: PlanExtensions.Shared.Stamps());
+                if (key != null && !_automaticPolicy.TryAccept(key, _automaticThrottle, out _)) return;
                 StartDiagnosticUpload(capture, automatic: true, reserved: true);
             }
             catch (Exception ex)
@@ -296,14 +336,15 @@ namespace SephPlanner.Plugin
             var capture = _pendingDiagnostic;
             _pendingDiagnostic = null;
             if (capture != null && !WriteDiagnostic(capture, DiagnosticNote.None)) return;
-            ReportDiagnostic(allowed ? Tr("이후 F10 진단을 비공개 서버로 전송합니다.") :
+            ReportDiagnostic(allowed ? Tr("이후 {0} 진단을 비공개 서버로 전송합니다.", Describe(_settings.InventoryDumpKey)) :
                 capture?.HasFailures == true ? Tr("진단 일부 저장에 실패했습니다. 실패 기록은 로컬에 보관합니다.") : Tr("진단은 로컬에만 저장합니다."));
         }
 
         private void StartDiagnosticUpload(DiagnosticCapture capture, bool automatic = false, bool reserved = false)
         {
             if (!(automatic ? _settings.AutomaticDiagnosticAllowed : _settings.DiagnosticUploadAllowed) || _diagnosticTask != null) return;
-            if (!reserved && !_diagnosticThrottle.TryStart(out var remaining))
+            var throttle = automatic ? _automaticThrottle : _diagnosticThrottle;
+            if (!reserved && !throttle.TryStart(out var remaining))
             {
                 var seconds = Math.Ceiling(remaining.TotalSeconds);
                 var message = capture.HasFailures
@@ -316,12 +357,14 @@ namespace SephPlanner.Plugin
                 return;
             }
             _automaticUpload = automatic;
-            _diagnosticCancellation = new CancellationTokenSource();
+            var cts = new CancellationTokenSource();
+            _diagnosticCancellation = cts;
             // 초기 운영 제한값이다. 느린 연결이 게임 종료나 다음 조작을 붙잡지 않도록 한다.
-            _diagnosticCancellation.CancelAfter(TimeSpan.FromSeconds(60));
-            var cancellation = _diagnosticCancellation.Token;
+            cts.CancelAfter(TimeSpan.FromSeconds(60));
+            var cancellation = cts.Token;
+            var client = _diagnosticClient;
             var consent = automatic
-                ? DiagnosticUploadClient.DefaultConsentKey
+                ? _settings.AutomaticDiagnosticConsent.Value
                 : _settings.DiagnosticConsent.Value;
             _diagnosticTask = Task.Run(async () =>
             {
@@ -330,8 +373,11 @@ namespace SephPlanner.Plugin
                     cancellation.ThrowIfCancellationRequested();
                     var archive = DiagnosticArchive.Create(capture.Files);
                     File.WriteAllBytes(Path.Combine(capture.DirectoryPath, "report.zip"), archive);
-                    var receipt = await _diagnosticClient.SendAsync(DiagnosticUploadClient.DefaultEndpointUri, consent,
-                        capture.Id, archive, cancellation).ConfigureAwait(false);
+                    var receipt = automatic
+                        ? await client.SendAutomaticAsync(DiagnosticUploadClient.DefaultEndpointUri, consent,
+                            capture.Id, archive, cancellation).ConfigureAwait(false)
+                        : await client.SendAsync(DiagnosticUploadClient.DefaultEndpointUri, consent,
+                            capture.Id, archive, cancellation).ConfigureAwait(false);
                     var message = Phrase.Join(" · ", new Phrase("진단 접수 완료 · 제보 번호 {0}", receipt),
                         capture.HasFailures ? new Phrase("일부 자료 수집 실패 포함") : null);
                     try { File.WriteAllText(Path.Combine(capture.DirectoryPath, "upload-result.txt"), message.Korean); }
@@ -363,7 +409,7 @@ namespace SephPlanner.Plugin
             var completed = _diagnosticTask;
             _diagnosticTask = null;
             _automaticUpload = false;
-            _diagnosticCancellation.Dispose();
+            _diagnosticCancellation?.Dispose();
             _diagnosticCancellation = null;
             var (shown, logged) = completed.GetAwaiter().GetResult();
             Log.Info(logged);

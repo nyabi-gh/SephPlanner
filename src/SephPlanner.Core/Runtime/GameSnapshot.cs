@@ -36,6 +36,128 @@ namespace SephPlanner.Core.Runtime
         /// 열린 것 자체가 신호다. 그래서 둘을 한 자리에 담는다.
         /// </summary>
         public EnchantChanceState? EnchantChance { get; set; }
+
+        /// <summary>외부 확장에 넘길 방어적 깊은 복사본. 확장이 컬렉션을 변이해도 백그라운드 풀이에 번지지 않는다.</summary>
+        internal GameSnapshot Copy()
+        {
+            var copy = new GameSnapshot
+            {
+                GameVersion = GameVersion,
+                IsMultiplayer = IsMultiplayer,
+                Mixer = Mixer is null ? null : new MixerState { Cost = Mixer.Cost, Used = Mixer.Used, Near = Mixer.Near },
+                EnchantChance = EnchantChance is null ? null : new EnchantChanceState
+                {
+                    AltarUses = EnchantChance.AltarUses,
+                    Open = EnchantChance.Open,
+                    Near = EnchantChance.Near,
+                },
+                Run = Run is null ? null : new RunState
+                {
+                    WeaponId = Run.WeaponId,
+                    Gold = Run.Gold,
+                    Critical = Run.Critical is null ? null : new CriticalBase
+                    {
+                        Direct = Run.Critical.Direct,
+                        Magic = Run.Critical.Magic,
+                        Execution = Run.Critical.Execution,
+                    },
+                    ComboBonus = Run.ComboBonus is null ? null : new ComboStatBonus
+                    {
+                        UnlimitedCombo = Run.ComboBonus.UnlimitedCombo,
+                        ComboBonusDamage = Run.ComboBonus.ComboBonusDamage,
+                    },
+                    CombineRecipes = Run.CombineRecipes?.ConvertAll(recipe => new List<int>(recipe)),
+                },
+            };
+            foreach (var offer in Offers)
+            {
+                copy.Offers.Add(new OfferedItem
+                {
+                    DefinitionId = offer.DefinitionId,
+                    Kind = offer.Kind,
+                    Price = offer.Price,
+                    SlotIndex = offer.SlotIndex,
+                });
+            }
+            if (Inventory is not null)
+            {
+                var inv = new InventoryState
+                {
+                    Width = Inventory.Width,
+                    Height = Inventory.Height,
+                    Storage = Inventory.Storage,
+                    LevelMatrix = new Dictionary<string, int>(Inventory.LevelMatrix),
+                    DisabledCells = new List<string>(Inventory.DisabledCells),
+                    ComboCounts = new Dictionary<string, int>(Inventory.ComboCounts),
+                    ComboEngraving = Inventory.ComboEngraving is null ? null : new ComboEngravingRule
+                    {
+                        Category = Inventory.ComboEngraving.Category,
+                        Tiers = Inventory.ComboEngraving.Tiers.ConvertAll(tier => new ComboEngravingTier
+                        {
+                            Threshold = tier.Threshold,
+                            Count = tier.Count,
+                        }),
+                        Positions = new List<GridPos>(Inventory.ComboEngraving.Positions),
+                        Query = Inventory.ComboEngraving.Query,
+                    },
+                };
+                foreach (var item in Inventory.Items)
+                {
+                    inv.Items.Add(new PlacedItem
+                    {
+                        ObservedCategories = item.ObservedCategories is null ? null : new List<string>(item.ObservedCategories),
+                        IsAttackable = item.IsAttackable,
+                        DefinitionId = item.DefinitionId,
+                        InstanceId = item.InstanceId,
+                        Position = item.Position,
+                        EffectiveLevel = item.EffectiveLevel,
+                        IsActive = item.IsActive,
+                        EffectEnabled = item.EffectEnabled,
+                        Enchant = item.Enchant,
+                        Immovable = item.Immovable,
+                        Arrived = item.Arrived,
+                        GrowthProgress = item.GrowthProgress,
+                        GrowthGoal = item.GrowthGoal,
+                    });
+                }
+                foreach (var tablet in Inventory.Tablets)
+                {
+                    inv.Tablets.Add(CopyTablet(tablet));
+                }
+                foreach (var engraving in Inventory.Engravings)
+                {
+                    inv.Engravings.Add(CopyTablet(engraving));
+                }
+                foreach (var cell in Inventory.FixedEffects)
+                {
+                    inv.FixedEffects.Add(new FixedEffectCell
+                    {
+                        Position = cell.Position,
+                        Level = cell.Level,
+                        Disable = cell.Disable,
+                        IgnoreCriteria = cell.IgnoreCriteria,
+                        Multiply = cell.Multiply,
+                    });
+                }
+                copy.Inventory = inv;
+            }
+            return copy;
+        }
+
+        private static PlacedTablet CopyTablet(PlacedTablet tablet) => new PlacedTablet
+        {
+            DefinitionId = tablet.DefinitionId,
+            InstanceId = tablet.InstanceId,
+            Position = tablet.Position,
+            Rotation = tablet.Rotation,
+            IsApplied = tablet.IsApplied,
+            AppliedRangeStale = tablet.AppliedRangeStale,
+            Immovable = tablet.Immovable,
+            IsRotatable = tablet.IsRotatable,
+            Query = tablet.Query,
+            ConditionQuery = tablet.ConditionQuery,
+            Name = tablet.Name,
+        };
     }
 
     /// <summary>인챈트를 걸 기회. 게임이 사람마다 따로 세므로 남은 횟수도 내 몫이다.</summary>

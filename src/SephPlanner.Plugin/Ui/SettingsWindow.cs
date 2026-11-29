@@ -25,6 +25,7 @@ namespace SephPlanner.Plugin.Ui
         public Action<Shortcut> Bind;
         public Action Reset;
         public Func<string> Warning;
+        public bool CannotUnbind;
 
         /// <summary>고를 값이 없는 줄은 아래 줄들을 묶는 소제목이다.</summary>
         public bool IsHeading => Choices == null && Shortcut == null;
@@ -95,7 +96,7 @@ namespace SephPlanner.Plugin.Ui
         }
 
         protected override string Title => Tr("SephPlanner 설정");
-        protected override float WidthRatio => 38f;
+        protected override float WidthRatio => 44f;
 
         /// <summary>
         /// 패드로 연 창은 동작 탭이 먼저다. 그 사람에게 이 창은 설정하는 곳이 아니라 F8 을
@@ -147,10 +148,10 @@ namespace SephPlanner.Plugin.Ui
                 var label = Widgets.Label("Label", line, Skin, S(0.85f), NativeSkin.Text);
                 label.text = option.Label;
                 Widgets.Fixed(label.rectTransform, S(1.5f)).flexibleWidth = 1;
-                var value = Button(line, "", 15f, () => BeginCapture(option));
+                var value = Button(line, "", 11.5f, () => BeginCapture(option));
                 value.fontSize = S(0.8f);
-                Button(line, Tr("해제"), 3f, () => Change(option, () => option.Bind(Shortcut.Empty)));
-                Button(line, Tr("기본값"), 4f, () => Change(option, option.Reset));
+                Button(line, Tr("해제"), 3.5f, () => Unbind(option));
+                Button(line, Tr("기본값"), 4.5f, () => Change(option, option.Reset));
                 _keys.Add((option, value));
             }
             _extensionArea = Widgets.Rect("Extensions", general);
@@ -304,6 +305,18 @@ namespace SephPlanner.Plugin.Ui
             Refresh();
         }
 
+        private void Unbind(OptionRow option)
+        {
+            if (option.CannotUnbind)
+            {
+                _selected = option;
+                _result = Tr("설정 창 단축키는 해제할 수 없습니다.");
+                Refresh();
+                return;
+            }
+            Change(option, () => option.Bind(Shortcut.Empty));
+        }
+
         private void Change(OptionRow option, Action change)
         {
             _selected = option;
@@ -315,7 +328,7 @@ namespace SephPlanner.Plugin.Ui
             catch (Exception ex)
             {
                 _result = Tr("단축키 저장 실패: {0}", ex.Message);
-                Debug.LogError("단축키 저장 실패: " + ex.Message);
+                Log.Error("단축키 저장 실패: " + ex.Message);
             }
             Refresh();
         }

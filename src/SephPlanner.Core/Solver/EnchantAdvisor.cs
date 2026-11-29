@@ -99,12 +99,13 @@ namespace SephPlanner.Core.Solver
                 soonLayouts.AddRange(candidateLayouts);
             }
 
+            PlacementSolver.CaptureProtectedActivation(problem);
             foreach (var charm in problem.Charms.OrderBy(c => c.InstanceId))
             {
                 cancellation.ThrowIfCancellationRequested();
                 if (!Enchantable(charm)) continue;
 
-                var trial = OfferAdvisor.Clone(problem);
+                var trial = OfferAdvisor.Clone(problem, captureBaseline: false);
                 var index = trial.Charms.FindIndex(c => c.InstanceId == charm.InstanceId);
                 if (index < 0) continue;
 

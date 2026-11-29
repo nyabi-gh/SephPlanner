@@ -124,14 +124,14 @@ public sealed class DiagnosticServerTests
         Assert.Equal(429, await server.UploadRaw("POST"));
     }
 
-    /// <summary>값싼 토큰을 빽빽이 채운 설명도 받는다. 서버는 설명 전체를 펴지 않고 필요한 칸만 읽는다.</summary>
+    /// <summary>값싼 토큰을 빽빽이 채운 설명도 상한 안에서는 받는다. 서버는 설명 전체를 펴지 않고 필요한 칸만 읽는다.</summary>
     [Fact]
     public async Task ADenseReportIsReadWithoutExpandingItIntoADocument()
     {
         await using var server = await DiagnosticTestServer.StartAsync();
         var id = Guid.NewGuid();
         var report = new System.Text.StringBuilder($"{{\"Version\":{DiagnosticArchive.SchemaVersion},\"ReportId\":\"{id:N}\",\"Pad\":[0");
-        while (report.Length < 4 * 1024 * 1024) report.Append(",0");
+        while (report.Length < 100 * 1024) report.Append(",0");
         report.Append("],\"Note\":{\"CategoryLabel\":\"기타\",\"Text\":\"끝에 있는 메모\"}}");
         using (var response = await server.Upload(id, DiagnosticArchive.Create(new Dictionary<string, string> { ["report.json"] = report.ToString() })))
             Assert.Equal(HttpStatusCode.Created, response.StatusCode);
@@ -139,6 +139,29 @@ public sealed class DiagnosticServerTests
         server.Authorize();
         using var json = JsonDocument.Parse(await server.Client.GetStringAsync("/admin/reports"));
         Assert.Equal("끝에 있는 메모", Assert.Single(json.RootElement.EnumerateArray()).GetProperty("note").GetString());
+    }
+
+    [Fact]
+    public async Task OversizedReportJsonAndExcessAdminRequestsAreRejected()
+    {
+        await using var server = await DiagnosticTestServer.StartAsync(options => options.AdminRequestsPerMinute = 2);
+        var id = Guid.NewGuid();
+        var oversizedReport = new System.Text.StringBuilder($"{{\"Version\":{DiagnosticArchive.SchemaVersion},\"ReportId\":\"{id:N}\",\"Pad\":\"");
+        oversizedReport.Append('a', DiagnosticArchive.MaximumReportBytes + 1024);
+        oversizedReport.Append("\"}");
+        using var raw = new MemoryStream();
+        using (var zip = new ZipArchive(raw, ZipArchiveMode.Create, true))
+        using (var entry = zip.CreateEntry("report.json", CompressionLevel.Optimal).Open())
+        using (var writer = new StreamWriter(entry))
+            writer.Write(oversizedReport.ToString());
+        using (var rejected = await server.Upload(id, raw.ToArray()))
+            Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+        Assert.Empty(Directory.GetFiles(server.Options.StorageDirectory));
+
+        server.Authorize();
+        using (var first = await server.Client.GetAsync("/admin/reports")) Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        using (var second = await server.Client.GetAsync("/admin/reports")) Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+        using (var limited = await server.Client.GetAsync("/admin/reports")) Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
     }
 
     [Fact]
@@ -230,7 +253,7 @@ public sealed class DiagnosticServerTests
         await using var server = await DiagnosticTestServer.StartAsync();
         var id = Guid.NewGuid();
         await File.WriteAllBytesAsync(Path.Combine(server.Options.StorageDirectory, id.ToString("N") + ".zip"),
-            WithNote(id, new { CategoryLabel = "기타", Text = "\u001b[2J첫 줄\n" + new string('가', 100_000) }));
+            WithNote(id, new { CategoryLabel = "기타", Text = "\u001b[2J첫 줄\n" + new string('가', 10_000) }));
 
         server.Authorize();
         using var json = JsonDocument.Parse(await server.Client.GetStringAsync("/admin/reports"));
@@ -314,6 +337,23 @@ public sealed class DiagnosticServerTests
         var valid = Guid.NewGuid();
         using var response = await server.Upload(valid, Payload(valid), from: "198.51.100.7");
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task TrailingSlashUploadPathSharesRateLimit()
+    {
+        await using var server = await DiagnosticTestServer.StartAsync(options => options.UploadsPerMinute = 2);
+        const string source = "203.0.113.42";
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var id = Guid.NewGuid();
+            using var ok = await server.Upload(id, Payload(id), from: source, path: "/api/v1/reports/");
+            Assert.Equal(HttpStatusCode.Created, ok.StatusCode);
+        }
+
+        var extra = Guid.NewGuid();
+        using var throttled = await server.Upload(extra, Payload(extra), from: source, path: "/api/v1/reports/");
+        Assert.Equal(HttpStatusCode.TooManyRequests, throttled.StatusCode);
     }
 
     /// <summary>
@@ -558,9 +598,9 @@ internal sealed class DiagnosticTestServer : IAsyncDisposable
 
     internal void Authorize() => Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _token);
 
-    internal async Task<HttpResponseMessage> Upload(Guid id, byte[] archive, string? hash = null, string? from = null)
+    internal async Task<HttpResponseMessage> Upload(Guid id, byte[] archive, string? hash = null, string? from = null, string path = "/api/v1/reports")
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/reports");
+        using var request = new HttpRequestMessage(HttpMethod.Post, path);
         if (from != null) request.Headers.Add("X-Forwarded-For", from);
         request.Headers.Add("X-SephPlanner-Report-Id", id.ToString("N"));
         request.Headers.Add("X-SephPlanner-SHA256", hash ?? DiagnosticArchive.Hash(archive));

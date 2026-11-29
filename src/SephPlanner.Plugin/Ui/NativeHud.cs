@@ -78,6 +78,9 @@ namespace SephPlanner.Plugin.Ui
         private float _compactInner;
         private bool _compact;
         private Vector2 _grab;
+        private Vector2 _fittedCanvasSize;
+        private int _hoveredIndex = -1;
+        private string _hoveredBody = "";
 
         /// <summary>기준 크기에 사용자 배율을 곱한 값. 화면의 모든 치수가 여기서 나온다.</summary>
         private float _base;
@@ -166,6 +169,7 @@ namespace SephPlanner.Plugin.Ui
             // 아무것도 그리지 않고 빈 화면이 남는다.
             _hasDrawn = false;
             _noticeDrawn = null;
+            _fittedCanvasSize = Vector2.zero;
 
             // 장미빛 테두리 한 겹과 그 안의 어두운 속.
             var frame = Widgets.Fill("SephPlannerHud", root.transform, NativeSkin.Frame);
@@ -229,12 +233,12 @@ namespace SephPlanner.Plugin.Ui
 
             var detail = Mathf.Min(S(12f), _inner * 0.55f);
             BuildGrid(_detail);
-            _moves = new Section(_detail, _skin, _base, Tr("옮길 것"), NativeSkin.TextDim, MoveRows, detail);
+            _moves = new Section(_detail, _skin, _base, Tr("옮길 것"), NativeSkin.TextDim, MoveRows, detail, _inner);
             BuildExtensionLines(_detail);
             BuildOffers(_detail, detail);
-            _mixes = new Section(_detail, _skin, _base, Tr("석판 합성기"), NativeSkin.Mint, MixRows, detail);
-            _enchants = new Section(_detail, _skin, _base, Tr("인챈트"), NativeSkin.Mint, EnchantRows, detail);
-            _discards = new Section(_detail, _skin, _base, Tr("하나 빼기 검토 · 자동 제거 안 함"), NativeSkin.Mint, 3, detail);
+            _mixes = new Section(_detail, _skin, _base, Tr("석판 합성기"), NativeSkin.Mint, MixRows, detail, _inner);
+            _enchants = new Section(_detail, _skin, _base, Tr("인챈트"), NativeSkin.Mint, EnchantRows, detail, _inner);
+            _discards = new Section(_detail, _skin, _base, Tr("하나 빼기 검토 · 자동 제거 안 함"), NativeSkin.Mint, 3, detail, _inner);
             _chips = Widgets.Paragraph("Chips", _detail, _skin, S(0.8f), NativeSkin.TextDim);
             _chips.richText = true;
             _chipSize = Widgets.Fixed(_chips.rectTransform, S(1.1f));
@@ -272,6 +276,15 @@ namespace SephPlanner.Plugin.Ui
             if (IsAlive) _rect.anchoredPosition = ClampToCanvas(Anchored(screenPoint) - _grab);
         }
 
+        public void SetMargin(Vector2 margin)
+        {
+            if (!IsAlive) return;
+            var right = _rect.anchorMin.x > 0.5f;
+            var top = _rect.anchorMin.y > 0.5f;
+            var position = new Vector2(right ? -margin.x * _base : margin.x * _base, top ? -margin.y * _base : margin.y * _base);
+            _rect.anchoredPosition = ClampToCanvas(position);
+        }
+
         /// <summary>지금 자리를 설정에 적어 둘 값으로. 모서리에서 안쪽으로 얼마인지를 기준 크기 단위로 센다.</summary>
         public Vector2 Margin => IsAlive
             ? new Vector2(
@@ -295,7 +308,8 @@ namespace SephPlanner.Plugin.Ui
         {
             var inset = S(0.25f);
             var canvas = _canvasRect.rect.size;
-            var panel = _rect.rect.size;
+            var scale = _rect.localScale;
+            var panel = new Vector2(_rect.rect.size.x * scale.x, _rect.rect.size.y * scale.y);
 
             var minX = _rect.anchorMin.x > 0.5f ? -canvas.x + panel.x + inset : inset;
             var maxX = _rect.anchorMin.x > 0.5f ? -inset : canvas.x - panel.x - inset;
@@ -305,6 +319,25 @@ namespace SephPlanner.Plugin.Ui
             position.x = minX <= maxX ? Mathf.Clamp(position.x, minX, maxX) : 0f;
             position.y = minY <= maxY ? Mathf.Clamp(position.y, minY, maxY) : 0f;
             return position;
+        }
+
+        private void FitToCanvas()
+        {
+            if (!IsAlive || _canvasRect == null) return;
+            LayoutRebuilder.ForceRebuildLayoutImmediate(_rect);
+            var canvasSize = _canvasRect.rect.size;
+            _fittedCanvasSize = canvasSize;
+            var inset = S(0.25f);
+            var roomX = canvasSize.x - 2f * inset;
+            var roomY = canvasSize.y - 2f * inset;
+            var size = _rect.rect.size;
+            var fit = 1f;
+            if (size.x > 0f && roomX > 0f) fit = Mathf.Min(fit, roomX / size.x);
+            if (size.y > 0f && roomY > 0f) fit = Mathf.Min(fit, roomY / size.y);
+            fit = Mathf.Clamp(fit, 0.5f, 1f);
+            if (!Mathf.Approximately(_rect.localScale.x, fit))
+                _rect.localScale = new Vector3(fit, fit, 1f);
+            _rect.anchoredPosition = ClampToCanvas(_rect.anchoredPosition);
         }
 
         private void BuildHeader(RectTransform parent)
@@ -406,8 +439,11 @@ namespace SephPlanner.Plugin.Ui
             SetCompact(true);
 
             _hover.Clear();
+            _hoveredIndex = -1;
+            _hoveredBody = "";
             _hoverable = false;
             _tooltip.Hide();
+            FitToCanvas();
         }
 
         /// <summary>
@@ -418,6 +454,7 @@ namespace SephPlanner.Plugin.Ui
         {
             _hasDrawn = false;
             _noticeDrawn = null;
+            _fittedCanvasSize = Vector2.zero;
         }
 
         public void Render(HudFrame frame)
@@ -448,6 +485,8 @@ namespace SephPlanner.Plugin.Ui
             Widgets.SetActive(_waiting, false);
 
             _hover.Clear();
+            _hoveredIndex = -1;
+            _hoveredBody = "";
             _hoverable = expanded;
             _badged = null;
             foreach (var cell in _cells) cell.SetBadge(null);
@@ -518,6 +557,7 @@ namespace SephPlanner.Plugin.Ui
             if (!expanded)
             {
                 _tooltip.Hide();
+                FitToCanvas();
                 return;
             }
 
@@ -536,6 +576,7 @@ namespace SephPlanner.Plugin.Ui
             RenderEnchants(plan, snapshot.EnchantChance, frame.EnchantOpen, frame.AdviceBusy, frame.AdviceFailed, previewed == null);
             RenderDiscards(plan, previewed == null);
             RenderChips(snapshot, frame);
+            FitToCanvas();
         }
 
         private static OfferAdvice Previewed(Plan plan, string key)
@@ -558,28 +599,41 @@ namespace SephPlanner.Plugin.Ui
             if (!IsAlive || !_tooltip.IsAlive) return;
             if (!enabled || !_hoverable || !_root.activeSelf || _group.alpha <= 0.01f)
             {
+                _hoveredIndex = -1;
+                _hoveredBody = "";
                 _tooltip.Hide();
                 Badge(null);
                 return;
             }
 
             var camera = _canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : _canvas.worldCamera;
-            foreach (var target in _hover)
+            for (var i = 0; i < _hover.Count; i++)
             {
+                var target = _hover[i];
                 if (target.Rect == null || !target.Rect.gameObject.activeInHierarchy) continue;
                 if (!RectTransformUtility.RectangleContainsScreenPoint(target.Rect, cursor, camera)) continue;
 
                 Badge(target.Badges);
 
-                var body = target.Body != null ? target.Body() : "";
+                if (_hoveredIndex != i)
+                {
+                    _hoveredIndex = i;
+                    _hoveredBody = target.Body != null ? target.Body() : "";
+                }
 
                 // 할 말이 없으면 띄우지 않는다. 빈 쪽지가 뜨면 커서를 옮길 때마다 빈 상자가
                 // 깜빡인다. 그려 둔 자리는 서로 겹치지 않으므로 여기서 끝내면 된다.
-                if (target.Title.Length == 0 && body.Length == 0) break;
+                if (target.Title.Length == 0 && _hoveredBody.Length == 0)
+                {
+                    _tooltip.Hide();
+                    return;
+                }
 
-                _tooltip.Show(target.Title, body, cursor);
+                _tooltip.Show(target.Title, _hoveredBody, cursor);
                 return;
             }
+            _hoveredIndex = -1;
+            _hoveredBody = "";
             _tooltip.Hide();
             Badge(null);
         }
@@ -751,6 +805,7 @@ namespace SephPlanner.Plugin.Ui
         {
             var definition = frame.Catalog != null ? frame.Catalog.Charm(charmId) : null;
             var values = frame.Values;
+            var prefs = frame.Prefs;
 
             Hover(cell.Rect, name, () =>
             {
@@ -774,15 +829,15 @@ namespace SephPlanner.Plugin.Ui
                         Tr("강화칸 양보 {0}: 좋은 강화칸을 다른 아이템에 양보합니다. 효과를 끄거나 침 연결을 막지는 않습니다.",
                             string.Concat(System.Linq.Enumerable.Repeat(_skin.YieldMark, -pinned))));
                 }
-                if (frame.Prefs != null && frame.Prefs.IsRetained(charmId))
+                if (prefs != null && prefs.IsRetained(charmId))
                     lines.Add(Tr("사용 유지: 효과와 연결을 지키며, 빼거나 교체하라는 추천을 하지 않습니다."));
-                if (frame.Prefs != null && frame.Prefs.IsHeld(charmId))
+                if (prefs != null && prefs.IsHeld(charmId))
                     lines.Add(Tr("조건 무시 칸: 배치 조건을 무시해 주는 칸에 놓습니다."));
-                if (frame.Prefs != null && frame.Prefs.IsSupportTarget(charmId))
+                if (prefs != null && prefs.IsSupportTarget(charmId))
                     lines.Add(Tr("침·모래시계·별조각 우선: 이 아이템에 먼저 붙입니다."));
-                if (frame.Prefs != null && frame.Prefs.IsDeactivationAllowed(charmId))
+                if (prefs != null && prefs.IsDeactivationAllowed(charmId))
                     lines.Add(Tr("끄기 허용: 배치 이득이 있으면 효과를 꺼도 됩니다. 항상 끄지는 않으며 사용 유지가 함께 켜져 있으면 효과를 유지합니다."));
-                if (frame.Prefs?.LevelCap(charmId) is int cap)
+                if (prefs?.LevelCap(charmId) is int cap)
                     lines.Add(cap == PlanPreferences.ComboOnly
                         ? Tr("콤보만: 효과가 꺼져도 콤보 수만 채우고, 좋은 강화칸은 다른 아이템에 양보합니다.")
                         : cap == 0
@@ -808,9 +863,9 @@ namespace SephPlanner.Plugin.Ui
             _moves.Begin();
             if (!plan.ManualMoveInstructionsAvailable)
             {
-                _moves.Add(Tr("수동 이동 불가"), plan.CombinesInTransit
-                    ? Tr("옮기는 도중에 합쳐질 재료가 맞붙습니다.")
-                    : Tr("목표 배치를 다시 계산해야 합니다."), NativeSkin.Amber);
+                _moves.SetNotice(plan.CombinesInTransit
+                    ? Tr("수동 이동 불가: 옮기는 도중에 합쳐질 재료가 맞붙습니다.")
+                    : Tr("수동 이동 불가: 목표 배치를 다시 계산해야 합니다."), NativeSkin.Amber);
                 _moves.End();
                 return;
             }
@@ -912,8 +967,9 @@ namespace SephPlanner.Plugin.Ui
 
             if (advice.ComboText.Length > 0)
             {
+                var prefix = advice.ComboCompletes ? "+" : advice.ComboLoses ? "!" : "";
                 parts.Append(Tint(
-                        advice.ComboText,
+                        prefix + advice.ComboText,
                         advice.ComboCompletes ? NativeSkin.Good : advice.ComboLoses ? NativeSkin.Bad : NativeSkin.Mint))
                      .Append("  ");
             }
@@ -991,9 +1047,9 @@ namespace SephPlanner.Plugin.Ui
             {
                 // 조언은 배치보다 뒤에 붙는다. 그 사이에 "없음" 이라고 하면 거짓말이 된다.
                 if (adviceBusy)
-                    _enchants.Add(Tr("계산 중"), Tr("인챈트 추천을 계산하고 있습니다."), NativeSkin.TextDim);
+                    _enchants.SetNotice(Tr("인챈트 추천을 계산하고 있습니다."), NativeSkin.TextDim);
                 else
-                    _enchants.Add(Tr("추천 대상 없음"), chance == null ? Tr("제단 정보를 읽는 중입니다.") :
+                    _enchants.SetNotice(chance == null ? Tr("제단 정보를 읽는 중입니다.") :
                         !chance.Available ? Tr("제단에서 떨어져 있어 아직 계산하지 않았습니다. 가까이 가면 계산합니다.") :
                         Tr("인챈트로 값이 오르는 아티팩트를 찾지 못했습니다. 인챈트가 이미 상한에 닿았거나, 올려도 효과에 반영되지 않는 자리입니다."),
                         NativeSkin.TextDim);
@@ -1031,9 +1087,9 @@ namespace SephPlanner.Plugin.Ui
             {
                 // 조언은 배치보다 뒤에 붙는다. 그 사이에 "없음" 이라고 하면 거짓말이 된다.
                 if (adviceBusy)
-                    _mixes.Add(Tr("계산 중"), Tr("합성 추천을 계산하고 있습니다."), NativeSkin.TextDim);
+                    _mixes.SetNotice(Tr("합성 추천을 계산하고 있습니다."), NativeSkin.TextDim);
                 else
-                    _mixes.Add(Tr("추천 조합 없음"), mixer == null ? Tr("합성기 정보를 읽는 중입니다.") :
+                    _mixes.SetNotice(mixer == null ? Tr("합성기 정보를 읽는 중입니다.") :
                         mixer.Used ? Tr("이 합성기는 이미 사용했습니다.") :
                         mixer.Near == false ? Tr("합성기에서 떨어져 있어 아직 계산하지 않았습니다. 가까이 가면 계산합니다.") :
                         Tr("현재 석판에서 추천할 수 있는 조합을 찾지 못했습니다."), NativeSkin.TextDim);
@@ -1150,8 +1206,10 @@ namespace SephPlanner.Plugin.Ui
         public void SetVisible(bool visible)
         {
             if (!IsAlive) return;
-            if (_root.activeSelf != visible) _root.SetActive(visible);
-            if (visible) _rect.anchoredPosition = ClampToCanvas(_rect.anchoredPosition);
+            var wasVisible = _root.activeSelf;
+            if (wasVisible != visible) _root.SetActive(visible);
+            if (visible && (!wasVisible || (_canvasRect != null && _canvasRect.rect.size != _fittedCanvasSize)))
+                FitToCanvas();
 
             // 쪽지는 HUD 밖(캔버스 바로 밑)에 달려 있어서 함께 꺼지지 않는다. 숨긴 화면 옆에
             // 쪽지만 남으면 어디서 나온 것인지 알 수 없다.
@@ -1168,6 +1226,7 @@ namespace SephPlanner.Plugin.Ui
             _hover.Clear();
             _hasDrawn = false;
             _noticeDrawn = null;
+            _fittedCanvasSize = Vector2.zero;
         }
 
         internal static string Tint(string text, Color color) =>
@@ -1178,18 +1237,23 @@ namespace SephPlanner.Plugin.Ui
         {
             private readonly List<(TextMeshProUGUI Label, TextMeshProUGUI Detail)> _rows =
                 new List<(TextMeshProUGUI, TextMeshProUGUI)>();
+            private readonly TextMeshProUGUI _notice;
+            private readonly LayoutElement _noticeSize;
+            private readonly float _noticeWidth;
             private int _used;
+            private bool _hasNotice;
 
             public RectTransform Root { get; }
             public RectTransform Body { get; }
 
             public Section(
                 RectTransform parent, NativeSkin skin, float b, string title, Color titleColor, int rows,
-                float detailWidth)
+                float detailWidth, float noticeWidth = 0f)
             {
                 Root = Widgets.Rect(title, parent);
                 Widgets.Column(Root, b * 0.15f);
                 Body = Root;
+                _noticeWidth = noticeWidth > 0f ? noticeWidth : detailWidth;
 
                 var header = Widgets.Label("Header", Root, skin, b * 0.8f, titleColor);
                 header.text = title;
@@ -1211,9 +1275,28 @@ namespace SephPlanner.Plugin.Ui
 
                     _rows.Add((label, detail));
                 }
+
+                _notice = Widgets.Paragraph("Notice", Root, skin, b * 0.8f, NativeSkin.TextDim);
+                _noticeSize = Widgets.Fixed(_notice.rectTransform, b * 1.1f);
+                Widgets.SetActive(_notice, false);
             }
 
-            public void Begin() => _used = 0;
+            public void Begin()
+            {
+                _used = 0;
+                _hasNotice = false;
+                Widgets.SetActive(_notice, false);
+            }
+
+            /// <summary>긴 상태 안내는 좁은 Detail 열에 넣지 않고 전체 폭으로 줄바꿈해 보여 준다.</summary>
+            public void SetNotice(string text, Color tone)
+            {
+                _notice.text = text;
+                _notice.color = tone;
+                Widgets.FitHeight(_notice, _noticeSize, _noticeWidth);
+                Widgets.SetActive(_notice, text.Length > 0);
+                _hasNotice = text.Length > 0;
+            }
 
             /// <summary>채운 줄을 돌려준다. 커서가 그 줄 위에 있는지 세려면 사각형이 필요하다.</summary>
             public RectTransform Add(string label, string detail, Color tone)
@@ -1233,7 +1316,7 @@ namespace SephPlanner.Plugin.Ui
                 for (var i = _used; i < _rows.Count; i++)
                     Widgets.SetActive(_rows[i].Label.transform.parent, false);
 
-                Widgets.SetActive(Root, _used > 0);
+                Widgets.SetActive(Root, _used > 0 || _hasNotice);
             }
         }
 
@@ -1248,6 +1331,8 @@ namespace SephPlanner.Plugin.Ui
             private readonly TextMeshProUGUI _level;
             private readonly TextMeshProUGUI _badge;
             private readonly string _yieldMark;
+            private readonly string _starMark;
+            private readonly string _capMark;
             private Color _edgeColor;
             private bool _thick;
 
@@ -1255,6 +1340,8 @@ namespace SephPlanner.Plugin.Ui
             {
                 _edge = Mathf.Max(1f, b * 0.1f);
                 _yieldMark = skin.YieldMark;
+                _starMark = skin.StarMark;
+                _capMark = skin.CapMark;
 
                 _border = Widgets.Fill("Cell", parent, NativeSkin.SlotEdge);
                 _edgeColor = NativeSkin.SlotEdge;
@@ -1270,12 +1357,15 @@ namespace SephPlanner.Plugin.Ui
                 _icon.preserveAspect = true;
 
                 _name = Widgets.Label(
-                    "Name", _fill.rectTransform, skin, b * 0.65f, NativeSkin.Text, TextAlignmentOptions.Top);
+                    "Name", _fill.rectTransform, skin, b * 0.80f, NativeSkin.Text, TextAlignmentOptions.Top);
                 Stretch(_name.rectTransform, _edge);
 
                 _level = Widgets.Label(
                     "Level", _fill.rectTransform, skin, b * 0.8f, NativeSkin.TextBright,
                     TextAlignmentOptions.Bottom);
+                _level.enableAutoSizing = true;
+                _level.fontSizeMin = b * 0.50f;
+                _level.fontSizeMax = b * 0.80f;
                 Stretch(_level.rectTransform, _edge);
 
                 _badge = Widgets.Label(
@@ -1326,7 +1416,7 @@ namespace SephPlanner.Plugin.Ui
             {
                 Paint(moved ? NativeSkin.GoldEdge : NativeSkin.SlotEdge, NativeSkin.SlotFill, moved);
                 SetIcon(icon);
-                var mark = pinned > 0 ? "★" : pinned < 0 ? _yieldMark : "";
+                var mark = pinned > 0 ? _starMark : pinned < 0 ? _yieldMark : "";
                 _name.text = icon == null ? (mark.Length > 0 ? mark + " " + name : name) : "";
                 _name.color = NativeSkin.Text;
 
@@ -1336,15 +1426,16 @@ namespace SephPlanner.Plugin.Ui
 
                 if (reason != CharmInactiveReason.None)
                 {
-                    _level.text = star + Tr("꺼짐");
+                    _level.text = star + Tr("비활성");
                     _level.color = NativeSkin.Bad;
                     return;
                 }
 
-                _level.text = star + Explain.Level(effective);
+                var capped = level > effective;
+                _level.text = star + Explain.Level(effective) + (capped ? _capMark : "");
 
-                // 상한을 넘겨 흘리는 레벨은 값어치가 없다. 색으로만 알린다.
-                _level.color = level > effective ? NativeSkin.Orange : NativeSkin.TextBright;
+                // 상한을 넘겨 흘리는 레벨은 색과 기호로 함께 알린다.
+                _level.color = capped ? NativeSkin.Orange : NativeSkin.TextBright;
             }
 
             private void Clear()

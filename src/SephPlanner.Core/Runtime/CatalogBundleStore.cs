@@ -289,11 +289,21 @@ namespace SephPlanner.Core.Runtime
 
         public static void WriteAtomic(string path, string content)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            var directory = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
             var temp = path + ".tmp-" + Guid.NewGuid().ToString("N");
-            File.WriteAllText(temp, content);
-            if (File.Exists(path)) File.Replace(temp, path, null);
-            else File.Move(temp, path);
+            try
+            {
+                File.WriteAllText(temp, content);
+                if (File.Exists(path)) File.Replace(temp, path, null);
+                else File.Move(temp, path);
+            }
+            catch
+            {
+                try { if (File.Exists(temp)) File.Delete(temp); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                throw;
+            }
         }
 
         private static void MarkState(
@@ -372,7 +382,7 @@ namespace SephPlanner.Core.Runtime
                     }
                 }
             }
-            catch (Exception)
+            catch (Exception ex) when (ex is FormatException or OverflowException or ArgumentException)
             {
                 return false;
             }

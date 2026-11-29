@@ -67,14 +67,14 @@ def main():
         lines.append(f"- `{name}` SHA-256: `{digest(args.catalog / name)}`")
     lines += ["", "## 아티팩트별 현재 평가 경로", "",
               "정적 표는 능력치 환산 자료다. 파생 클래스의 추가 동작까지 측정됐다는 뜻이 아니다.",
-              "모래시계는 현재 코드의 연결 모델을 별도 표기한다. 저장 카탈로그는 형식 9이므로 해당 필드가 없다.", ""]
+              "저장 카탈로그는 현재 형식 29 기준이다. 파생 효과는 별도 모델링 표로 병행 확인한다.", ""]
     supported = {
-        "Charm_3Elemental_ByRow": "행 콤보 모델; 행별 추가 능력치 누락",
-        "Charm_WhitePaper": "양옆 콤보 모델; 침 연쇄 수정; 종이 중첩은 후속",
-        "Charm_UpCharmDamage": "대상·사슬·희귀도 조건; 피해 크기는 추정",
+        "Charm_3Elemental_ByRow": "행 콤보·추가 능력치 모델 반영",
+        "Charm_WhitePaper": "양옆 콤보 모델; 침 연쇄 수정",
+        "Charm_Compass": "1.1 나침반 대상·사슬·활성·카테고리 전파 모델 반영",
         "Charm_NearLevelDamage": "이웃 표시 레벨 합; 부호·상한 반영",
         "Charm_RightSpellCooldownHelper": "오른쪽 마법 연결; 회복 이득 추정",
-        "Charm_PlanetModule": "이웃 행성 수 추정; 대상 조건·활성 후속",
+        "Charm_PlanetModule": "이웃 행성 수 추정; 망원경 중첩 보정 후속",
         "Charm_CompanionChaos": "같은 행 동료 수 추정; 대상 활성 후속",
     }
     rows = []

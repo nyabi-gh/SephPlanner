@@ -588,7 +588,7 @@ namespace SephPlanner.Core.Runtime
                 {
                     outcome.Note = Join(
                         new Phrase("되돌리기도 실패해 인벤토리가 중간 상태로 남았습니다({0}).", error),
-                        RequiresResync ? UncertainMessage() : Recovery());
+                        RequiresResync ? null : Recovery());
                     yield break;
                 }
 
@@ -606,7 +606,7 @@ namespace SephPlanner.Core.Runtime
                 {
                     outcome.Note = Join(
                         new Phrase("되돌리기가 게임에 반영되지 않아 인벤토리가 중간 상태로 남았습니다."),
-                        RequiresResync ? UncertainMessage() : Recovery());
+                        RequiresResync ? null : Recovery());
                     yield break;
                 }
                 RequiresResync = false;

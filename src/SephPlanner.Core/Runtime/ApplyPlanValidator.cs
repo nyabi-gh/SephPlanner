@@ -54,6 +54,8 @@ namespace SephPlanner.Core.Runtime
                     return new Phrase("목표 칸 {0}이 겹쳐 자동 배치를 중단합니다.", target.To);
                 if (!grid.Contains(target.To))
                     return new Phrase("목표 칸 {0}이 격자 밖이라 자동 배치를 중단합니다.", target.To);
+                if (target.Immovable && (target.From != target.To || (target.IsTablet && target.FromRotation != target.Rotation)))
+                    return new Phrase("옮길 수 없는 아이템이 이동 계획에 들어 있어 자동 배치를 중단합니다.");
                 if (!liveById.TryGetValue(target.InstanceId, out var live))
                     return Changed();
                 if (live.Position != target.From || live.IsTablet != target.IsTablet)

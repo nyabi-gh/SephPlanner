@@ -10,3 +10,4 @@ docs/research/decompiled/
 data/values/charms.draft.json
 *.replay
 .DS_Store
+uploadticket.json

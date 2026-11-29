@@ -4,8 +4,8 @@
 성능은 [성능](PERFORMANCE.md)에 있다. 무엇이 구현됐고 무엇을 실기에서 못 봤는지는 [현재 상태](STATUS.md)에 있다.
 절에 붙은 날짜는 그 사실을 확인한 날이다. 게임 업데이트로 플러그인이 깨지면 여기부터 다시 확인한다.
 
-세피리아(App 2436940)의 두 판을 지원한다. 1.0.33 과 1.1.x 다. 1.1.x 는 `workshop-beta` 브랜치로 나왔다가 정식이 됐다
-(2026-11-19 에 1.1.4 가 기본 브랜치인 것을 확인). 판 표시가 없는
+세피리아(App 2436940) 1.1.x 이상을 지원한다. 0.6.6 까지 1.0.33 과 1.1.x 두 판을 함께 지원했고, 0.6.7 부터는 1.1 이상만 지원한다
+(Core 에는 1.0.33 리플레이 재현용 규칙만 남겼다). 판 표시가 없는
 규칙은 1.0.x 에서 확인한 것이다. 판별 어셈블리 지문과 어느 판까지 대조했는지는 [현재 상태](STATUS.md)의 "게임 버전"
 에 있다.
 
@@ -19,7 +19,7 @@
 ## 런타임
 
 - **Unity Mono 빌드** (`MonoBleedingEdge/`, `Sephiria_Data/Managed/Assembly-CSharp.dll`).
-  IL2CPP가 아니라서 BepInEx 5 + HarmonyX로 타입 참조가 그대로 된다.
+  IL2CPP가 아니라서 게임에 포함된 공식 모드 로더(`WorkshopModBase`)와 `0Harmony.dll` 로 타입 참조가 그대로 된다.
 - 네트워킹은 **Mirror**, 스팀 연동은 Heathen Steamworks, 직렬화용 **Newtonsoft.Json이 이미 게임에 포함**돼
   있어 플러그인이 따로 들고 갈 필요가 없다.
 - `Assembly-CSharp.dll`에 타입 약 4,000개.
@@ -1054,14 +1054,10 @@ if (isEnhanced) { num += num * 0.5f; ... }
 - **꺼지면 콤보에서 빠진다.** 1.0.33 침은 `OnDisabledEffect` 가 카테고리를 다시 담아 꺼진 채로도 콤보에 들었다.
   나침반은 활성에 달려 있어 `ReleasePermission` 에 재계산 반복이 생겼다(위 "레벨이 정해지는 순서").
 
-**두 판을 함께 읽는 법.** 한 판에만 있는 타입을 컴파일 시점에 참조하면 다른 판에서 깨진다. 0.4.27 이하는 1.1.0 에서
-`Charm_UpCharmDamage` 를 찾다 `TypeLoadException` 을 내고 카탈로그를 짓지 못한다(화면에는 "데이터 생성 실패" 만 뜬다).
-배포 DLL 의 게임 참조를 Mono.Cecil 로 1.1.0 에 대 보면 깨지는 것은 이 타입과 필드 여섯뿐이다.
-
-그래서 플러그인은 침 계열 어느 클래스도 컴파일 시점에 참조하지 않는다. `ItemCatalog.Dependency` 가
-타입 계층의 이름(`Charm_Compass`, `Charm_UpCharmDamage`)으로 계열을 가리고 공개 필드를 이름으로 읽는다. 나침반의
-`parentOffsets` 는 카탈로그 27 의 `DependencyParents` 로 간다. Core 는 동작 클래스 이름(`Compass.Is`)으로 옛 규칙과 새
-규칙을 가른다. 스냅샷은 나침반의 지금 카테고리(`GetItemCategory()` = `assignedCategory`)를 하얀 종이처럼 실어 오고,
+**1.0.33 병행 당시(0.5.0~0.6.6) 읽는 법과 현재(0.6.7+):** 0.6.6 까지는 두 판을 한 DLL 로 지원하느라 침 계열 클래스를
+리플렉션으로 읽었다. 0.6.7 부터는 게임 1.1 이상만 지원하므로 플러그인이 `Charm_Compass`, 개인 합성기, 합치기 레시피를
+컴파일 시점에 직접 참조한다. Core 는 옛 리플레이 재현을 위해 동작 클래스 이름(`Compass.Is`)으로 1.0.33 침 규칙과 1.1 나침반
+규칙을 계속 가른다. 스냅샷은 나침반의 지금 카테고리(`GetItemCategory()` = `assignedCategory`)를 하얀 종이처럼 실어 오고,
 콤보 바탕 개수는 그것을 그대로 뺀다.
 
 **모델에서 어림인 곳.**
@@ -1354,7 +1350,7 @@ StatWorthByLevel`에 실어 둔다. 콤보 가중치와 같은 환산율을 쓰�
 
 `DamageInstance.Set` 이 확률을 정한다. 일반 공격은 `CRITICAL + WEAPONCRITICAL`, 마법은
 `CRITICAL + MAGICCRITICAL` 이고 둘 다 `/100` 해서 퍼센트로 쓴다(능력치 표의 200 이 2%).
-`UnitAvatar.TakeDamage` 가 `Random.Range(0, 100) < 확률` 로 굴리므로 100% 위의 몫은 버려진다. 예외는 둘이다.
+`UnitAvatar.ApplyDamage` 가 `Random.Range(0, 100) < 확률` 로 굴리므로 100% 위의 몫은 버려진다. 예외는 둘이다.
 
 - **처형.** 공격자의 `EXECUTION` 이 0 보다 크면(베루트의 낫 `Charm_ScytheOfBerut` 가 1 을 더한다) `확률 - 100`
   을 0~100 으로 잘라 처형을 먼저 굴리고, 처형이면 치명타 피해를 두 번 더한다. 그래서 낫이 있으면 200% 까지 쓰인다.

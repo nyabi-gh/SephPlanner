@@ -42,14 +42,7 @@
       <HintPath>$(SephiriaManagedDir)/Unity.TextMeshPro.dll</HintPath>
       <Private>false</Private>
     </Reference>
-    <!--
-      커서와 키보드를 읽는다. 게임이 새 InputSystem 을 쓰므로 그쪽으로 읽고, 구식 Input 은 마우스가 잡히지
-      않을 때의 폴백으로만 남긴다. 1.1.x 는 구식을 꺼 두었다(docs/RESEARCH.md 의 "공식 모드 API").
-    -->
-    <Reference Include="UnityEngine.InputLegacyModule">
-      <HintPath>$(SephiriaManagedDir)/UnityEngine.InputLegacyModule.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
+    <!-- 커서와 키보드를 읽는다. 1.1 이상은 새 InputSystem 만 쓰므로 구식 InputLegacyModule 을 참조하지 않는다. -->
     <Reference Include="Unity.InputSystem">
       <HintPath>$(SephiriaManagedDir)/Unity.InputSystem.dll</HintPath>
       <Private>false</Private>

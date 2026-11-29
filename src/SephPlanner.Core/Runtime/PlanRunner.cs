@@ -237,23 +237,28 @@ namespace SephPlanner.Core.Runtime
         {
             get
             {
-                lock (_gate)
-                {
-                    return new PlanRunState
-                    {
-                        Latest = _latest,
-                        Error = _error,
-                        AdviceError = _adviceError,
-                        Blocker = _blocker,
-                        RequestedGeneration = _placementGeneration,
-                        PublishedGeneration = _placementPublished,
-                        IsBusy = _running is not null,
-                        HasPending = PlacementNeededLocked() || AdviceNeededLocked(),
-                        AdviceBusy = _running is { Advice: true } || AdviceNeededLocked(),
-                        AdviceIsCurrent = _latest is not null && _adviceError is null &&
-                                          _advicePublished == _adviceGeneration,
-                    };
-                }
+                var state = new PlanRunState();
+                ReadState(state);
+                return state;
+            }
+        }
+
+        /// <summary>매 프레임 호출하는 화면 갱신이 새 객체를 짓지 않도록 기존 상태 인스턴스에 값을 채운다.</summary>
+        public void ReadState(PlanRunState into)
+        {
+            lock (_gate)
+            {
+                into.Latest = _latest;
+                into.Error = _error;
+                into.AdviceError = _adviceError;
+                into.Blocker = _blocker;
+                into.RequestedGeneration = _placementGeneration;
+                into.PublishedGeneration = _placementPublished;
+                into.IsBusy = _running is not null;
+                into.HasPending = PlacementNeededLocked() || AdviceNeededLocked();
+                into.AdviceBusy = _running is { Advice: true } || AdviceNeededLocked();
+                into.AdviceIsCurrent = _latest is not null && _adviceError is null &&
+                                       _advicePublished == _adviceGeneration;
             }
         }
 
@@ -569,6 +574,12 @@ namespace SephPlanner.Core.Runtime
             LayoutCache layouts;
             lock (_gate)
             {
+                if (_disposed)
+                {
+                    _running = null;
+                    request.Dispose();
+                    return;
+                }
                 if (_layoutsContext != request.PlanningContextFingerprint)
                 {
                     _layouts = new LayoutCache();
@@ -587,24 +598,27 @@ namespace SephPlanner.Core.Runtime
             var startedAt = SolveClock.Now;
             try
             {
-                if (request.Advice)
+                using (Localization.Scope(request.Language))
                 {
-                    plan = _advise(
-                        request.Placement!, request.Snapshot, _catalog, request.Preferences, layouts,
-                        request.Cancellation.Token);
-                }
-                else
-                {
-                    plan = _build(
-                        request.Snapshot, _catalog, request.Preferences, out blocker, request.Previous,
-                        layouts, request.Settled, request.Cancellation.Token);
-                    if (plan is not null)
+                    if (request.Advice)
                     {
-                        plan.RequestGeneration = request.Generation;
-                        plan.RequestFingerprint = request.Fingerprint;
-                        plan.PlacementFingerprint = request.PlacementFingerprint;
-                        plan.PlanningContextFingerprint = request.PlanningContextFingerprint;
-                        plan.CatalogGeneration = request.CatalogGeneration;
+                        plan = _advise(
+                            request.Placement!, request.Snapshot, _catalog, request.Preferences, layouts,
+                            request.Cancellation.Token);
+                    }
+                    else
+                    {
+                        plan = _build(
+                            request.Snapshot, _catalog, request.Preferences, out blocker, request.Previous,
+                            layouts, request.Settled, request.Cancellation.Token);
+                        if (plan is not null)
+                        {
+                            plan.RequestGeneration = request.Generation;
+                            plan.RequestFingerprint = request.Fingerprint;
+                            plan.PlacementFingerprint = request.PlacementFingerprint;
+                            plan.PlanningContextFingerprint = request.PlanningContextFingerprint;
+                            plan.CatalogGeneration = request.CatalogGeneration;
+                        }
                     }
                 }
             }
@@ -620,7 +634,8 @@ namespace SephPlanner.Core.Runtime
             lock (_gate)
             {
                 _coldReasons.Add(layouts.BasisMisses, missesBefore);
-                var stale = request.Cancellation.IsCancellationRequested || request.Generation != _placementGeneration;
+                var stale = request.Cancellation.IsCancellationRequested ||
+                            request.Generation != (request.Advice ? _adviceGeneration : _placementGeneration);
                 if (request.Advice) _adviceSearches += searched;
                 else if (request.Settled) _settledPlacementStat.Add(elapsedMs, stale);
                 else if (searched > 0) _coldPlacementStat.Add(elapsedMs, stale);

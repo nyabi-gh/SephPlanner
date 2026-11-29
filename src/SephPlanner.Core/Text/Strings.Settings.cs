@@ -77,6 +77,7 @@ namespace SephPlanner.Core.Text
             new Entry("해제", "Clear", "解除", "解除", "解除"),
             new Entry("기본값", "Default", "初期値", "默认", "預設"),
             new Entry("지정 취소", "Cancel binding", "割り当て中止", "取消设置", "取消設定"),
+            new Entry("설정 창 단축키는 해제할 수 없습니다.", "The settings window shortcut cannot be cleared.", "設定ウィンドウのショートカットは解除できません。", "无法解除设置窗口快捷键。", "無法解除設定視窗快速鍵。"),
             new Entry("단축키 저장 실패: {0}", "Failed to save shortcut: {0}", "ショートカットの保存に失敗: {0}", "快捷键保存失败：{0}", "快速鍵儲存失敗：{0}"),
             new Entry("지정을 취소했습니다.", "Binding cancelled.", "割り当てを中止しました。", "已取消设置。", "已取消設定。"),
             new Entry("키 입력 대기…", "Press a key…", "キー入力待ち…", "等待按键…", "等待按鍵…"),

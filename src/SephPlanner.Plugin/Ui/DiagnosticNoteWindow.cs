@@ -84,7 +84,7 @@ namespace SephPlanner.Plugin.Ui
             var inRow = 0;
             foreach (var category in DiagnosticNote.Categories)
             {
-                if (row == null || inRow == 3)
+                if (row == null || inRow == 2)
                 {
                     row = Widgets.Rect("Categories", content);
                     Widgets.Row(row, S(0.4f));
@@ -93,7 +93,7 @@ namespace SephPlanner.Plugin.Ui
                 }
                 var id = category.Id;
                 var label = Widgets.Clickable("Category" + id, row, Skin, S(0.8f), NativeSkin.Text, () => Choose(id));
-                Widgets.Fixed(label.rectTransform, S(1.5f), S(9f));
+                Widgets.Fixed(label.rectTransform, S(1.5f), S(14f));
                 _buttons.Add((category, label));
                 inRow++;
             }

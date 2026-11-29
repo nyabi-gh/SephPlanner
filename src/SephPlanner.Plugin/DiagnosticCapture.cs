@@ -40,7 +40,12 @@ namespace SephPlanner.Plugin
                     return;
                 }
                 var content = File.ReadAllText(path);
-                Files.Add(name, name == "inventory-dump.txt" ? _text.Redact(content) : content);
+                var redacted = name == "inventory-snapshot.json" || name == "plan.replay"
+                    ? _text.RedactJson(content)
+                    : name == "inventory-dump.txt"
+                        ? _text.Redact(content)
+                        : content;
+                Files.Add(name, redacted);
                 _status[name] = _partial.TryGetValue(name, out var partial)
                     ? "저장됨 (일부 실패: " + partial + ")"
                     : "저장됨";
@@ -82,11 +87,41 @@ namespace SephPlanner.Plugin
                 Note = note.IsEmpty ? null : new { note.Category, note.CategoryLabel, note.Text },
                 CurrentPreferences = preferences,
                 // 확장이 바꾼 값어치 표는 재현 자료에 통째로 있다. 여기서는 제보가 확장 때문인지 가를 단서만 남긴다.
-                Extensions = extensions is { Count: > 0 } ? extensions : null,
+                Extensions = extensions is { Count: > 0 } ? RedactExtensions(extensions) : null,
                 Collection = _status,
             }, Formatting.Indented);
             File.WriteAllText(Path.Combine(DirectoryPath, "report.json"), Files["report.json"]);
             File.WriteAllText(Path.Combine(DirectoryPath, "sephplanner.log"), Files["sephplanner.log"]);
+        }
+
+        private List<ExtensionStamp> RedactExtensions(IReadOnlyList<ExtensionStamp> extensions)
+        {
+            var result = new List<ExtensionStamp>(extensions.Count);
+            foreach (var stamp in extensions)
+            {
+                ExtensionNotes? notes = null;
+                if (stamp.Notes != null)
+                {
+                    notes = new ExtensionNotes();
+                    foreach (var line in stamp.Notes.Lines) notes.Lines.Add(_text.Redact(line));
+                    foreach (var pair in stamp.Notes.Candidates)
+                    {
+                        notes.Candidates[pair.Key] = new CandidateNote
+                        {
+                            Tag = _text.Redact(pair.Value.Tag),
+                            Description = _text.Redact(pair.Value.Description),
+                        };
+                    }
+                }
+                result.Add(new ExtensionStamp
+                {
+                    Id = _text.Redact(stamp.Id),
+                    Version = _text.Redact(stamp.Version),
+                    Disabled = stamp.Disabled,
+                    Notes = notes,
+                });
+            }
+            return result;
         }
     }
 }

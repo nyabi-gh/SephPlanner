@@ -58,13 +58,16 @@ namespace SephPlanner.Core.Extensions
         /// 후보 꼬리표의 글자 수 상한. 꼬리표는 플래너의 콤보·가격·증가분과 한 칸을 나눠 쓰므로, 길면 그것들을 밀어낸다.
         /// </summary>
         public const int MaxTagLength = 12;
+        public const int MaxLineLength = 120;
+        public const int MaxDescriptionLength = 400;
+        public const int MaxCandidates = 64;
 
         private sealed class Slot
         {
             public IPlanExtension Extension = null!;
             public string Id = "";
             public string Version = "";
-            public bool Disabled;
+            public volatile bool Disabled;
             public ExtensionNotes? Notes;
         }
 
@@ -108,7 +111,7 @@ namespace SephPlanner.Core.Extensions
                 List<CharmValueEntry>? entries;
                 try
                 {
-                    entries = Validate(slot.Extension.Values(snapshot));
+                    entries = Validate(slot.Extension.Values(snapshot.Copy()));
                 }
                 catch (Exception ex)
                 {
@@ -139,7 +142,7 @@ namespace SephPlanner.Core.Extensions
                 {
                     try
                     {
-                        notes = Validate(source.Notes(snapshot, context));
+                        notes = Validate(source.Notes(snapshot.Copy(), context));
                     }
                     catch (Exception ex)
                     {
@@ -147,7 +150,10 @@ namespace SephPlanner.Core.Extensions
                         continue;
                     }
                 }
-                lock (_gate) slot.Notes = notes;
+                lock (_gate)
+                {
+                    if (!slot.Disabled) slot.Notes = notes;
+                }
                 if (notes == null) continue;
 
                 lines.AddRange(notes.Lines);
@@ -290,19 +296,27 @@ namespace SephPlanner.Core.Extensions
             foreach (var line in notes.Lines ?? new List<string>())
             {
                 if (result.Lines.Count >= MaxLines) break;
-                var text = OneLine(line);
+                var text = TruncateWithEllipsis(OneLine(line), MaxLineLength);
                 if (text.Length > 0) result.Lines.Add(text);
             }
             foreach (var pair in notes.Candidates ?? new Dictionary<int, CandidateNote>())
             {
+                if (result.Candidates.Count >= MaxCandidates) break;
                 if (pair.Key <= 0 || pair.Value == null) continue;
-                var tag = OneLine(pair.Value.Tag);
-                if (tag.Length > MaxTagLength) tag = tag.Substring(0, MaxTagLength - 1) + "…";
-                var description = (pair.Value.Description ?? "").Trim();
+                var tag = TruncateWithEllipsis(OneLine(pair.Value.Tag), MaxTagLength);
+                var description = TruncateWithEllipsis((pair.Value.Description ?? "").Trim(), MaxDescriptionLength);
                 if (tag.Length == 0 && description.Length == 0) continue;
                 result.Candidates[pair.Key] = new CandidateNote { Tag = tag, Description = description };
             }
             return result.Lines.Count == 0 && result.Candidates.Count == 0 ? null : result;
+        }
+
+        private static string TruncateWithEllipsis(string text, int maxLength)
+        {
+            if (text.Length <= maxLength) return text;
+            var cut = maxLength - 1;
+            if (cut > 0 && char.IsHighSurrogate(text[cut - 1])) cut--;
+            return text.Substring(0, cut) + "…";
         }
 
         private static string OneLine(string? text) =>

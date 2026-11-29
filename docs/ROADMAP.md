@@ -156,8 +156,8 @@
 
 ### 검증·도구·빌드
 
-- 버전은 여전히 다섯 곳에 손으로 적힌다(`Directory.Build.props`, `[BepInPlugin]`, `CHANGELOG`, STATUS, 창작마당
-  `metadata.json`). `check.ps1` 이 어긋나면 멈추지만(`make-release.ps1` 도 그것을 부른다), 한 곳에서 나오게 만든 것은 아니다.
+- 버전은 네 곳에 손으로 적힌다(`Directory.Build.props`, `CHANGELOG`, STATUS, 창작마당
+  `metadata.json`). `check.ps1` 과 CI 가 어긋나면 멈추지만(`make-release.ps1` 도 `check.ps1` 을 부른다), 한 곳에서 나오게 만든 것은 아니다.
 - **CI 는 Plugin 을 빌드하지 못한다.** Plugin 은 로컬 `check.ps1` 로 검사한다. 근본 해법은 Plugin 의 로직을 Core 로 더
   옮겨 CI 가 검사할 표면을 넓히는 것이다. 적용기는 옮겼다 - 걸음 순서·저널·되돌리기·시간 상한은 `ApplyPlanRoutine` 이
   맡아 가짜 격자로 시험하고, Plugin 에는 사전 검증(`PlanApplier.Prepare`)과 게임 타입을 감싸는 포트만 남았다.

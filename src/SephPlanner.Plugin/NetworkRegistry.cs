@@ -26,9 +26,25 @@ namespace SephPlanner.Plugin
     /// </summary>
     internal static class NetworkRegistry
     {
+        private static readonly List<System.Action> Clearers = new List<System.Action>();
+
         private static class Bucket<T> where T : NetworkBehaviour
         {
             internal static readonly List<T> Found = new List<T>();
+
+            static Bucket()
+            {
+                lock (Clearers) Clearers.Add(() => Found.Clear());
+            }
+        }
+
+        /// <summary>세션 종료나 플러그인 파괴 시 이전 씬의 NetworkBehaviour 참조를 모두 비운다.</summary>
+        public static void ClearAll()
+        {
+            lock (Clearers)
+            {
+                foreach (var clear in Clearers) clear();
+            }
         }
 
         /// <param name="includeInactive">

@@ -33,9 +33,9 @@ namespace SephPlanner.Core.Text
             new Entry("획득 후 예상 배치", "Layout after pick", "入手後の予想配置", "获取后的预计布局", "取得後的預計佈局"),
             new Entry("자동 배치", "Auto-place", "自動配置", "自动布局", "自動佈局"),
             new Entry("미리보기를 종료한 뒤 실행하세요.", "Exit the preview first.", "プレビューを終了してから実行してください。", "请先退出预览再执行。", "請先退出預覽再執行。"),
-            new Entry("수동 이동 불가", "Manual moves unavailable", "手動移動不可", "无法手动移动", "無法手動移動"),
-            new Entry("목표 배치를 다시 계산해야 합니다.", "Target layout needs recalculating.", "目標配置の再計算が必要です。", "需要重新计算目标布局。", "需要重新計算目標佈局。"),
-            new Entry("옮기는 도중에 합쳐질 재료가 맞붙습니다.", "Materials the game would merge touch along the way.", "移動の途中で合体する素材が隣接します。", "移动途中会合成的材料会相邻。", "移動途中會合成的材料會相鄰。"),
+            new Entry("수동 이동 불가: 목표 배치를 다시 계산해야 합니다.", "Manual moves unavailable: target layout needs recalculating.", "手動移動不可：目標配置の再計算が必要です。", "无法手动移动：需要重新计算目标布局。", "無法手動移動：需要重新計算目標佈局。"),
+            new Entry("수동 이동 불가: 옮기는 도중에 합쳐질 재료가 맞붙습니다.", "Manual moves unavailable: materials the game would merge touch along the way.", "手動移動不可：移動の途中で合体する素材が隣接します。", "无法手动移动：移动途中会合成的材料会相邻。", "無法手動移動：移動途中會合成的材料會相鄰。"),
+            new Entry("비활성", "Off", "無効", "未生效", "未生效"),
             new Entry("… 외 {0}개", "… {0} more", "… 他{0}個", "… 另有{0}项", "… 另有{0}項"),
 
             new Entry("갱신 중 - 가방이 바뀌어 다시 계산하고 있습니다. 아래는 직전 계획입니다.", "Updating - your inventory changed and is being recalculated. Below is the previous plan.", "更新中 - バッグが変わったため再計算しています。以下は直前のプランです。", "更新中 - 背包已变化，正在重新计算。以下为之前的方案。", "更新中 - 背包已變動，正在重新計算。以下為先前的方案。"),
@@ -126,7 +126,6 @@ namespace SephPlanner.Core.Text
             new Entry("계산 실패", "Failed", "計算失敗", "计算失败", "計算失敗"),
             new Entry("잠시 뒤 다시 계산합니다.", "Retrying shortly.", "しばらくして再計算します。", "稍后将重新计算。", "稍後將重新計算。"),
             new Entry("인챈트 추천을 계산하고 있습니다.", "Calculating enchant suggestions.", "エンチャントのおすすめを計算しています。", "正在计算附魔建议。", "正在計算附魔建議。"),
-            new Entry("추천 대상 없음", "No suggestion", "おすすめなし", "无推荐对象", "無推薦對象"),
             new Entry("제단 정보를 읽는 중입니다.", "Reading the altar.", "作業台の情報を読み込み中です。", "正在读取工作台信息。", "正在讀取工作臺資訊。"),
             new Entry("제단에서 떨어져 있어 아직 계산하지 않았습니다. 가까이 가면 계산합니다.", "Too far from the altar to calculate yet. Move closer.", "作業台から離れているため、まだ計算していません。近づくと計算します。", "离工作台太远，尚未计算。靠近后会计算。", "離工作臺太遠，尚未計算。靠近後會計算。"),
             new Entry(
@@ -136,7 +135,6 @@ namespace SephPlanner.Core.Text
                 "未找到附魔后数值会提升的神器。附魔已达上限，或所在位置提升后也不会反映到效果上。",
                 "未找到附魔後數值會提升的神器。附魔已達上限，或所在位置提升後也不會反映到效果上。"),
             new Entry("합성 추천을 계산하고 있습니다.", "Calculating combine suggestions.", "合成のおすすめを計算しています。", "正在计算合成建议。", "正在計算合成建議。"),
-            new Entry("추천 조합 없음", "No suggested pair", "おすすめの組み合わせなし", "无推荐组合", "無推薦組合"),
             new Entry("합성기 정보를 읽는 중입니다.", "Reading the combiner.", "合成機の情報を読み込み中です。", "正在读取组合器信息。", "正在讀取組合器資訊。"),
             new Entry("이 합성기는 이미 사용했습니다.", "This combiner has already been used.", "この合成機はすでに使用済みです。", "此组合器已使用过。", "此組合器已使用過。"),
             new Entry("합성기에서 떨어져 있어 아직 계산하지 않았습니다. 가까이 가면 계산합니다.", "Too far from the combiner to calculate yet. Move closer.", "合成機から離れているため、まだ計算していません。近づくと計算します。", "离组合器太远，尚未计算。靠近后会计算。", "離組合器太遠，尚未計算。靠近後會計算。"),

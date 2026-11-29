@@ -1,3 +1,4 @@
+using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -51,13 +52,18 @@ public static class DiagnosticServer
             // 디스크를 다 쓰고, 전체로만 세면 느리게 흘리는 연결 둘이 모두의 업로드를 막는다. 빈도는 곳마다만 센다 - 서버 전체
             // 빈도는 몇 곳의 값싼 잘못된 요청으로도 다 써 버려 정상 제보를 막는다. 일감은 전체 동시 처리가, 디스크는 보관 상한이
             // 묶는다. 동시 처리를 앞에 두어, 동시 처리에서 거절된 요청은 빈도 몫을 쓰지 않는다.
+            // 업로드 경로와 관리자 경로만 파티션을 만들어 없는 경로 POST 로 파티션 표가 부풀지 않게 한다.
             limits.GlobalLimiter = PartitionedRateLimiter.CreateChained(
                 Uploads(context => RateLimitPartition.GetConcurrencyLimiter(SourceOf(context), _ => new ConcurrencyLimiterOptions
                 { PermitLimit = options.ConcurrentUploads, QueueLimit = 0 })),
                 Uploads(_ => RateLimitPartition.GetConcurrencyLimiter("", _ => new ConcurrencyLimiterOptions
                 { PermitLimit = options.TotalConcurrentUploads, QueueLimit = 0 })),
                 Uploads(context => RateLimitPartition.GetFixedWindowLimiter(SourceOf(context), _ => new FixedWindowRateLimiterOptions
-                { PermitLimit = options.UploadsPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 })));
+                { PermitLimit = options.UploadsPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 })),
+                Admin(context => RateLimitPartition.GetConcurrencyLimiter(SourceOf(context), _ => new ConcurrencyLimiterOptions
+                { PermitLimit = options.ConcurrentAdminRequests, QueueLimit = 0 })),
+                Admin(context => RateLimitPartition.GetFixedWindowLimiter(SourceOf(context), _ => new FixedWindowRateLimiterOptions
+                { PermitLimit = options.AdminRequestsPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 })));
         });
         var app = builder.Build();
         app.UseForwardedHeaders();
@@ -70,6 +76,11 @@ public static class DiagnosticServer
                 context.Response.StatusCode = StatusCodes.Status400BadRequest;
                 return;
             }
+            await next(context);
+        });
+        app.UseRateLimiter();
+        app.Use(async (context, next) =>
+        {
             if (context.Request.Path.StartsWithSegments("/admin"))
             {
                 var authorization = context.Request.Headers.Authorization.ToString();
@@ -82,7 +93,6 @@ public static class DiagnosticServer
             }
             await next(context);
         });
-        app.UseRateLimiter();
         app.MapGet("/health", (DiagnosticHealth health) => health.Failure is { } failure
             ? Results.Text(failure, statusCode: StatusCodes.Status503ServiceUnavailable)
             : Results.Text("ok"));
@@ -92,8 +102,8 @@ public static class DiagnosticServer
         app.MapGet("/admin/reports/{id}", async (string id, DiagnosticStore store, CancellationToken cancellation) =>
         {
             if (!Guid.TryParseExact(id, "N", out var reportId) || reportId == Guid.Empty) return Results.BadRequest();
-            var bytes = await store.ReadAsync(reportId, cancellation);
-            return bytes is null ? Results.NotFound() : Results.File(bytes, "application/zip", id + ".zip");
+            var stream = await store.ReadStreamAsync(reportId, cancellation);
+            return stream is null ? Results.NotFound() : Results.File(stream, "application/zip", id + ".zip");
         });
         app.MapDelete("/admin/reports/{id}", async (string id, DiagnosticStore store, CancellationToken cancellation) =>
         {
@@ -106,7 +116,8 @@ public static class DiagnosticServer
     private static async Task<IResult> Receive(HttpContext context, DiagnosticStore store, DiagnosticServerOptions options)
     {
         var request = context.Request;
-        if (request.ContentType != "application/zip" ||
+        if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var mediaType) ||
+            !string.Equals(mediaType.MediaType, "application/zip", StringComparison.OrdinalIgnoreCase) ||
             !Guid.TryParseExact(request.Headers["X-SephPlanner-Report-Id"], "N", out var reportId) || reportId == Guid.Empty)
             return Results.BadRequest();
         var hash = request.Headers["X-SephPlanner-SHA256"].ToString();
@@ -131,13 +142,29 @@ public static class DiagnosticServer
         catch (InvalidDataException) { return Results.BadRequest(); }
         catch (JsonException) { return Results.BadRequest(); }
         catch (DecoderFallbackException) { return Results.BadRequest(); }
-        catch (OperationCanceledException) when (timeout.IsCancellationRequested) { return Results.StatusCode(StatusCodes.Status408RequestTimeout); }
+        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+        {
+            return Results.Empty;
+        }
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+        {
+            return Results.StatusCode(StatusCodes.Status408RequestTimeout);
+        }
     }
 
-    // 라우팅은 메서드를 대소문자 없이 맞춘다. 여기서 "POST" 만 세면 "post" 로 보낸 업로드가 받아들여지면서 제한은 모두 비켜 간다.
+    // 라우팅은 메서드를 대소문자 없이 맞추고 후행 슬래시도 같은 경로로 받는다. 업로드 경로와 관리자 경로만 각각 제한한다.
     private static PartitionedRateLimiter<HttpContext> Uploads(Func<HttpContext, RateLimitPartition<string>> partition) =>
         PartitionedRateLimiter.Create<HttpContext, string>(context =>
-            HttpMethods.IsPost(context.Request.Method) ? partition(context) : RateLimitPartition.GetNoLimiter("read"));
+            HttpMethods.IsPost(context.Request.Method) &&
+            string.Equals(context.Request.Path.Value?.TrimEnd('/'), "/api/v1/reports", StringComparison.OrdinalIgnoreCase)
+                ? partition(context)
+                : RateLimitPartition.GetNoLimiter("other"));
+
+    private static PartitionedRateLimiter<HttpContext> Admin(Func<HttpContext, RateLimitPartition<string>> partition) =>
+        PartitionedRateLimiter.Create<HttpContext, string>(context =>
+            context.Request.Path.StartsWithSegments("/admin")
+                ? partition(context)
+                : RateLimitPartition.GetNoLimiter("other"));
 
     /// <summary>
     /// 한도와 몫을 나누는 단위. 전달 헤더를 푼 뒤의 주소다. IPv6 는 한 회선이 /64 를 통째로 받는 것이 보통이라

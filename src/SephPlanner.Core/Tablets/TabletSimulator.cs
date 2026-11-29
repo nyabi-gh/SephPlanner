@@ -128,6 +128,23 @@ namespace SephPlanner.Core.Tablets
             Fill(placements, occupancy, result.Grid, result, fixedEffects);
         }
 
+        internal static void RunInto(
+            IReadOnlyList<TabletPlacement> placements, IReadOnlyList<TabletPlacement> fixedPlacements,
+            GridOccupancy occupancy, SimulationResult result, IReadOnlyList<FixedEffectCell>? fixedEffects = null)
+        {
+            var fixedCount = fixedPlacements.Count;
+            result.Clear(placements.Count + fixedCount);
+            Fill(placements, occupancy, result.Grid, result, fixedEffects);
+            for (var i = 0; i < fixedCount; i++)
+            {
+                var placement = fixedPlacements[i].Prepare(result.Grid);
+                if (!MeetsCriteria(placement, occupancy)) continue;
+
+                result.Applied[placements.Count + i] = true;
+                ApplyEffects(placement, result);
+            }
+        }
+
         private static void Fill(
             IReadOnlyList<TabletPlacement> placements, GridOccupancy occupancy, GridSpec grid,
             SimulationResult result, IReadOnlyList<FixedEffectCell>? fixedEffects)

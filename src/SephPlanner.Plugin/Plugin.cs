@@ -33,7 +33,7 @@ namespace SephPlanner.Plugin
         private bool _catalogRetryArmed;
         private bool _inRun;
         private PlanVerificationStatus _simulationVerification;
-        private string _simulationReason = "실시간 시뮬레이션 검증이 아직 완료되지 않았습니다.";
+        private string _simulationReason = "";
         private string _simulationReasonKorean = "";
         private string _lastSephiriteReport;
         private int _verifiedTablets;
@@ -56,7 +56,29 @@ namespace SephPlanner.Plugin
         private ExtensionNoteContext _noteContext;
         private int _noteContextRevision = -1;
         private PlanRunner _runner;
+        private readonly PlanRunState _runState = new PlanRunState();
+        private readonly HudFrame _hudFrame = new HudFrame();
         private GameSnapshot _lastSnapshot;
+        private int _pollRevision;
+        private bool _cachedAutoPlaceAllowed;
+        private int _cachedAutoPlacePoll = -1;
+        private GameSnapshot _cachedAutoPlaceSnapshot;
+        private Plan _cachedAutoPlaceLatest;
+        private string _cachedAutoPlaceError;
+        private long _cachedAutoPlaceRequested = -1;
+        private long _cachedAutoPlacePublished = -1;
+        private bool _cachedAutoPlaceMultiplayer;
+        private bool _cachedAutoPlaceInProgress;
+        private bool _cachedAutoPlaceRecovery;
+        private string _cachedAutoPlacePreview;
+        private string _cachedAutoPlaceFingerprint;
+        private string _cachedAutoPlaceCatalogGen;
+        private PlanVerificationStatus _cachedAutoPlaceVerification;
+        private bool _cachedAutoPlaceQueryVerified;
+        private bool _cachedAutoPlaceNetServer;
+        private bool _cachedAutoPlaceNetClient;
+        private Vector2 _moveSavedMargin;
+        private float _hideToastUntil;
         private DiagnosticCapture _pendingDiagnostic;
         private DiagnosticText _diagnosticLog;
         private string _diagnosticNotice;
@@ -265,7 +287,15 @@ namespace SephPlanner.Plugin
                 if (_settings.PinDownKey.Value.IsDown()) StepSelectedPin(-1);
                 if (_settings.OpacityKey.Value.IsDown()) _settings.CycleOpacity();
                 if (_settings.MoveKey.Value.IsDown()) ToggleMove();
-                if (_moving) _hud.DragTo(Cursor());
+                if (_moving)
+                {
+                    if (AnyWindowOpen()) CancelMove(silent: true);
+                    else if (RightClicked() ||
+                             (UnityEngine.InputSystem.Keyboard.current != null &&
+                              UnityEngine.InputSystem.Keyboard.current.escapeKey.wasPressedThisFrame))
+                        CancelMove(silent: false);
+                    else _hud.DragTo(Cursor());
+                }
 
                 // 커서를 읽기만 한다. 그려 둔 사각형과 겹치는지 우리가 세므로 raycastTarget 을
                 // 켤 필요가 없고, HUD 가 게임 입력을 가져가지 않는다는 보장이 그대로 남는다.
@@ -598,6 +628,8 @@ namespace SephPlanner.Plugin
                 var step = FrameCost.Now;
                 var snapshot = GameReader.Read(_settings.OfferRadius.Value, _settings.Recommendations.Value);
                 FrameCost.Read.Add(step);
+                _pollRevision++;
+                if (snapshot.Inventory == null) NetworkRegistry.ClearAll();
 
                 step = FrameCost.Now;
                 var simulation = GameReader.CheckSimulation();
@@ -654,7 +686,8 @@ namespace SephPlanner.Plugin
             if (forgotten == 0) return;
 
             Log.Info($"새 판 - 가방에 없는 아이템 {forgotten}종의 지정을 정리했습니다.");
-            Report(Tr("지난 판의 지정 {0}개를 정리했습니다. F3의 ‘새 판에서 지난 판 지정 정리’로 끌 수 있습니다.", forgotten));
+            Report(Tr("지난 판의 지정 {0}개를 정리했습니다. {1}의 ‘새 판에서 지난 판 지정 정리’로 끌 수 있습니다.",
+                forgotten, Describe(_settings.SettingsKey)));
         }
 
         /// <summary>
@@ -836,9 +869,19 @@ namespace SephPlanner.Plugin
         /// </summary>
         private void UpdateNativePanel()
         {
-            if (!_settings.Panel.Value || _hidden || AnsweringWindowOpen())
+            if (!_settings.Panel.Value || AnsweringWindowOpen())
             {
                 _hud.SetVisible(false);
+                return;
+            }
+            if (_hidden)
+            {
+                if (_hud.IsAlive && Time.unscaledTime < _hideToastUntil)
+                {
+                    _hud.SetVisible(true);
+                    _hud.RenderNotice(Tr("패널을 숨겼습니다. {0} 로 다시 표시합니다.", Describe(_settings.HideKey)));
+                }
+                else _hud.SetVisible(false);
                 return;
             }
 
@@ -885,17 +928,16 @@ namespace SephPlanner.Plugin
             }
             _hud.SetVisible(true);
 
-            if (Time.unscaledTime < _diagnosticNoticeUntil)
+            PlanRunState state = null;
+            if (_runner != null)
             {
-                _hud.RenderNotice(_diagnosticNotice);
-                return;
+                _runner.ReadState(_runState);
+                state = _runState;
             }
-
-            var state = _runner?.State;
             var blocked = Blocked(state);
             if (blocked != null)
             {
-                _hud.RenderNotice(blocked);
+                _hud.RenderNotice(Time.unscaledTime < _diagnosticNoticeUntil ? _diagnosticNotice : blocked);
                 return;
             }
 
@@ -933,30 +975,28 @@ namespace SephPlanner.Plugin
             Plan plan, string preview, PlanRunState state, bool mixerOpen, bool enchantOpen,
             bool stale, bool adviceBusy, bool adviceFailed)
         {
-            _hud.Render(new HudFrame
-            {
-                Snapshot = _lastSnapshot,
-                Plan = plan,
-                Catalog = CatalogSource.Get(),
-                Prefs = _prefs,
-                Values = _charmValues ?? CharmValueSource.Book,
-                Notes = _extensionNotes,
-                Expanded = _expanded,
-                MixerOpen = mixerOpen,
-                EnchantOpen = enchantOpen,
-                Recommendations = _settings.Recommendations.Value,
-                MultiplayerAutoPlace = _settings.MultiplayerAutoPlace.Value,
-                QueryVerified = CatalogDump.QueryVerificationPassed(),
-                RuntimeVerification = _simulationVerification,
-                RuntimeVerificationReason = _simulationReason,
-                UnexplainedFixedCells = _unexplainedFixedCells,
-                Hint = Hint(plan, preview, state),
-                HintIsPreview = preview != null,
-                PreviewKey = _previewKey,
-                Stale = stale,
-                AdviceBusy = adviceBusy,
-                AdviceFailed = adviceFailed,
-            });
+            _hudFrame.Snapshot = _lastSnapshot;
+            _hudFrame.Plan = plan;
+            _hudFrame.Catalog = CatalogSource.Get();
+            _hudFrame.Prefs = _prefs;
+            _hudFrame.Values = _charmValues ?? CharmValueSource.Book;
+            _hudFrame.Notes = _extensionNotes;
+            _hudFrame.Expanded = _expanded;
+            _hudFrame.MixerOpen = mixerOpen;
+            _hudFrame.EnchantOpen = enchantOpen;
+            _hudFrame.Recommendations = _settings.Recommendations.Value;
+            _hudFrame.MultiplayerAutoPlace = _settings.MultiplayerAutoPlace.Value;
+            _hudFrame.QueryVerified = CatalogDump.QueryVerificationPassed();
+            _hudFrame.RuntimeVerification = _simulationVerification;
+            _hudFrame.RuntimeVerificationReason = _simulationReason;
+            _hudFrame.UnexplainedFixedCells = _unexplainedFixedCells;
+            _hudFrame.Hint = Hint(plan, preview, state);
+            _hudFrame.HintIsPreview = preview != null;
+            _hudFrame.PreviewKey = _previewKey;
+            _hudFrame.Stale = stale;
+            _hudFrame.AdviceBusy = adviceBusy;
+            _hudFrame.AdviceFailed = adviceFailed;
+            _hud.Render(_hudFrame);
         }
 
         /// <summary>보여 줄 계획이 없는 까닭. 계획이 있으면 null 이다. 화면과 빌드 창이 같은 말을 쓴다.</summary>
@@ -1125,11 +1165,14 @@ namespace SephPlanner.Plugin
         {
             new ActionRow { Label = Tr("자동 배치"), Key = _settings.AutoPlaceKey, Run = AutoPlace },
             new ActionRow { Label = Tr("다음 후보 미리보기"), Key = _settings.PreviewKey, Run = CyclePreview },
+            new ActionRow { Label = Tr("패널 접기·펼치기"), Key = _settings.ExpandKey, Run = ToggleExpand },
             new ActionRow
             {
                 Label = Tr("빌드 설정 창 열기"), Key = _settings.BuildKey,
                 Run = () => ToggleWindow(_build, _settings.BuildKey, "빌드 창"),
             },
+            new ActionRow { Label = Tr("아이템 데이터 다시 읽기"), Key = _settings.DumpKey, Run = StartDump },
+            new ActionRow { Label = Tr("오류 진단 저장·전송"), Key = _settings.InventoryDumpKey, Run = DumpInventory },
         };
 
         private void ToggleExpand()
@@ -1172,7 +1215,7 @@ namespace SephPlanner.Plugin
             if (_moving)
             {
                 var cursor = Cursor();
-                return Tr("이동 중 - {0} 로 고정   커서 {1:0},{2:0}", Describe(_settings.MoveKey), cursor.x, cursor.y);
+                return Tr("이동 중 - {0} 로 고정 · 우클릭/ESC 취소   커서 {1:0},{2:0}", Describe(_settings.MoveKey), cursor.x, cursor.y);
             }
 
             if (Time.unscaledTime < _autoPlaceShownUntil) return _autoPlaceResult;
@@ -1217,8 +1260,7 @@ namespace SephPlanner.Plugin
             // 화면이 그리는 계획을 그대로 본다. 낡았을 때도 후보 목록과 미리보기는 살아 있다.
             var plan = state?.Latest;
             var offers = plan != null && plan.Offers.Count > 0;
-            var autoPlace = AutoPlaceAvailability(
-                _lastSnapshot, state, _currentPlacementFingerprint, _currentCatalogGeneration).Allowed;
+            var autoPlace = AutoPlaceAllowedCached(state);
             var shortcuts = _settings.ShortcutRevision;
             var pad = _settings.PadWindow.Value && PadInput.InUse();
 
@@ -1258,6 +1300,57 @@ namespace SephPlanner.Plugin
             return _guide;
         }
 
+        private bool AutoPlaceAllowedCached(PlanRunState state)
+        {
+            var latest = state?.Latest;
+            var error = state?.Error;
+            var requested = state?.RequestedGeneration ?? -1;
+            var published = state?.PublishedGeneration ?? -1;
+            var multiplayer = _settings.MultiplayerAutoPlace.Value;
+            var inProgress = PlanApplier.InProgress;
+            var recovery = PlanApplier.RecoveryRequired;
+            var queryVerified = CatalogDump.QueryVerificationPassed();
+            var netServer = NetworkServer.active;
+            var netClient = NetworkClient.active;
+            if (_cachedAutoPlacePoll == _pollRevision &&
+                ReferenceEquals(_cachedAutoPlaceSnapshot, _lastSnapshot) &&
+                ReferenceEquals(_cachedAutoPlaceLatest, latest) &&
+                _cachedAutoPlaceError == error &&
+                _cachedAutoPlaceRequested == requested &&
+                _cachedAutoPlacePublished == published &&
+                _cachedAutoPlaceMultiplayer == multiplayer &&
+                _cachedAutoPlaceInProgress == inProgress &&
+                _cachedAutoPlaceRecovery == recovery &&
+                _cachedAutoPlacePreview == _previewKey &&
+                _cachedAutoPlaceFingerprint == _currentPlacementFingerprint &&
+                _cachedAutoPlaceCatalogGen == _currentCatalogGeneration &&
+                _cachedAutoPlaceVerification == _simulationVerification &&
+                _cachedAutoPlaceQueryVerified == queryVerified &&
+                _cachedAutoPlaceNetServer == netServer &&
+                _cachedAutoPlaceNetClient == netClient)
+                return _cachedAutoPlaceAllowed;
+
+            _cachedAutoPlacePoll = _pollRevision;
+            _cachedAutoPlaceSnapshot = _lastSnapshot;
+            _cachedAutoPlaceLatest = latest;
+            _cachedAutoPlaceError = error;
+            _cachedAutoPlaceRequested = requested;
+            _cachedAutoPlacePublished = published;
+            _cachedAutoPlaceMultiplayer = multiplayer;
+            _cachedAutoPlaceInProgress = inProgress;
+            _cachedAutoPlaceRecovery = recovery;
+            _cachedAutoPlacePreview = _previewKey;
+            _cachedAutoPlaceFingerprint = _currentPlacementFingerprint;
+            _cachedAutoPlaceCatalogGen = _currentCatalogGeneration;
+            _cachedAutoPlaceVerification = _simulationVerification;
+            _cachedAutoPlaceQueryVerified = queryVerified;
+            _cachedAutoPlaceNetServer = netServer;
+            _cachedAutoPlaceNetClient = netClient;
+            _cachedAutoPlaceAllowed = AutoPlaceAvailability(
+                _lastSnapshot, state, _currentPlacementFingerprint, _currentCatalogGeneration).Allowed;
+            return _cachedAutoPlaceAllowed;
+        }
+
         /// <summary>
         /// 화면을 통째로 숨긴다. 계산은 그대로 돌려 둔다 - 다시 켰을 때 "계산 중"부터 보는
         /// 대신 곧바로 최신 배치가 뜬다. 아예 쓰지 않을 것이면 설정에서 끄는 쪽이 맞다.
@@ -1267,11 +1360,13 @@ namespace SephPlanner.Plugin
             _hidden = !_hidden;
             if (_hidden)
             {
-                // 숨긴 뒤에는 화면에 알릴 자리가 없다. 되돌릴 키는 로그에만 남는다.
+                CancelMove(silent: true);
+                _hideToastUntil = Time.unscaledTime + 2.5f;
                 Log.Info($"인게임 화면을 숨겼습니다. {Describe(_settings.HideKey)} 로 다시 보입니다.");
                 return;
             }
 
+            _hideToastUntil = 0f;
             Report(Guide());
         }
 
@@ -1411,22 +1506,18 @@ namespace SephPlanner.Plugin
             return avatar != null && avatar.IsDead;
         }
 
-        /// <summary>
-        /// 커서 위치. 게임이 새 InputSystem 을 쓰므로 그쪽을 먼저 본다. 구식 <c>Input</c> 은
-        /// 프로젝트 설정에 따라 마우스만 죽어 있을 수 있고, 그러면 화면이 커서를 따라오지 않고
-        /// 제자리에 선다. 단축키가 구식으로도 잘 먹으므로 폴백으로 남긴다.
-        /// </summary>
+        /// <summary>커서 위치. 1.1 이상은 새 InputSystem 만 사용하므로 마우스가 없을 때는 영점을 돌려준다.</summary>
         private static Vector2 Cursor()
         {
             var mouse = UnityEngine.InputSystem.Mouse.current;
-            return mouse != null ? mouse.position.ReadValue() : (Vector2)Input.mousePosition;
+            return mouse != null ? mouse.position.ReadValue() : Vector2.zero;
         }
 
         /// <summary>오른쪽 버튼이 이 프레임에 눌렸는가. 커서와 같은 길로 읽는다.</summary>
         private static bool RightClicked()
         {
             var mouse = UnityEngine.InputSystem.Mouse.current;
-            return mouse != null ? mouse.rightButton.wasPressedThisFrame : Input.GetMouseButtonDown(1);
+            return mouse != null && mouse.rightButton.wasPressedThisFrame;
         }
 
         /// <summary>
@@ -1440,8 +1531,8 @@ namespace SephPlanner.Plugin
             _moving = !_moving;
             if (_moving)
             {
+                _moveSavedMargin = _hud.Margin;
                 _hud.BeginDrag(Cursor());
-                Report(Tr("이동 중 - 마우스로 옮기고 {0} 로 고정", Describe(_settings.MoveKey)));
                 Log.Info($"이동 모드 시작 - 커서 {Cursor()}");
                 return;
             }
@@ -1458,6 +1549,15 @@ namespace SephPlanner.Plugin
             Log.Info($"이동 모드 끝 - 커서 {Cursor()} 여백 {margin}");
         }
 
+        private void CancelMove(bool silent)
+        {
+            if (!_moving) return;
+            _moving = false;
+            _hud.SetMargin(_moveSavedMargin);
+            if (!silent) Report(Tr("이동을 취소했습니다."));
+            Log.Info($"이동 모드 취소 - 여백 {_moveSavedMargin}");
+        }
+
         private const float NoticeSeconds = 6f;
         private const float AutoPlaceNoticeSeconds = 12f;
 
@@ -1470,23 +1570,37 @@ namespace SephPlanner.Plugin
         private void OnDestroy()
         {
             FrameCost.PlanStats = null;
-            _runner?.Dispose();
-            StopDiagnostics();
-            Log.Written -= CaptureOwnLog;
-            Application.logMessageReceivedThreaded -= CaptureGameLog;
-            LocalizationManager.Instance.OnLanguageChanged -= GameLanguageChanged;
-            HorayModAPI.OnStartSessionClientside -= StartSession;
-            HorayModAPI.OnAllDatabasesReady -= DatabasesReady;
-            Unpatch();
-            if (_moving && _settings != null && _hud.IsAlive)
+            SafeCleanup(() => _runner?.Dispose());
+            SafeCleanup(StopDiagnostics);
+            SafeCleanup(() => Log.Written -= CaptureOwnLog);
+            SafeCleanup(() => Application.logMessageReceivedThreaded -= CaptureGameLog);
+            SafeCleanup(() =>
             {
-                var margin = _hud.Margin;
-                _settings.SavePanelMargin(margin.x, margin.y);
-            }
-            _hud.Destroy();
-            _window.Destroy();
-            _build.Destroy();
-            GrowthProgressWatch.Clear();
+                if (LocalizationManager.Instance != null)
+                    LocalizationManager.Instance.OnLanguageChanged -= GameLanguageChanged;
+            });
+            SafeCleanup(() => HorayModAPI.OnStartSessionClientside -= StartSession);
+            SafeCleanup(() => HorayModAPI.OnAllDatabasesReady -= DatabasesReady);
+            SafeCleanup(Unpatch);
+            SafeCleanup(() =>
+            {
+                if (_moving && _settings != null && _hud.IsAlive)
+                {
+                    var margin = _hud.Margin;
+                    _settings.SavePanelMargin(margin.x, margin.y);
+                }
+            });
+            SafeCleanup(() => _hud.Destroy());
+            SafeCleanup(() => _window?.Destroy());
+            SafeCleanup(() => _build?.Destroy());
+            SafeCleanup(GrowthProgressWatch.Clear);
+            SafeCleanup(NetworkRegistry.ClearAll);
+        }
+
+        private static void SafeCleanup(Action step)
+        {
+            try { step(); }
+            catch (Exception ex) { Log.Warning("종료 정리 중 오류: " + ex.Message); }
         }
 
         /// <summary>

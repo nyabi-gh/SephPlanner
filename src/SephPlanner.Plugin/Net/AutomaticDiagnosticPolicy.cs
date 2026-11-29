@@ -16,6 +16,20 @@ namespace SephPlanner.Plugin.Net
         public static readonly string DefaultConsentKey = ConsentKey(DiagnosticUploadClient.DefaultEndpointUri);
         public bool TryAccept(string key, DiagnosticUploadThrottle throttle) => TryAccept(key, throttle, out _);
 
+        /// <summary>수집 전에 전송 간격이나 예산만 확인하고 슬롯은 소비하지 않는다.</summary>
+        public bool CanAccept(string key, DiagnosticUploadThrottle throttle, out bool later)
+        {
+            later = false;
+            var shape = Shape(key);
+            if (_seen.Count >= SessionLimit || _seen.Contains(shape)) return false;
+            if (!throttle.Ready)
+            {
+                later = true;
+                return false;
+            }
+            return true;
+        }
+
         /// <param name="later">전송 간격에만 막혔다. 같은 오류를 나중에 다시 내밀면 받을 수 있다.</param>
         public bool TryAccept(string key, DiagnosticUploadThrottle throttle, out bool later)
         {

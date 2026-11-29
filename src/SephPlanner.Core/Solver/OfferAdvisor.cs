@@ -399,10 +399,11 @@ namespace SephPlanner.Core.Solver
         internal static IEnumerable<TrialOutcome> Trials(
             PlacementProblem problem, OfferCandidate candidate, int candidateId, CharmValueBook? values)
         {
+            PlacementSolver.CaptureProtectedActivation(problem);
             var occupied = problem.Charms.Count + problem.Tablets.Count;
             if (occupied < problem.Grid.Storage)
             {
-                var trial = Clone(problem);
+                var trial = Clone(problem, captureBaseline: false);
                 if (AddCandidate(trial, candidate, candidateId, values))
                     yield return new TrialOutcome { Trial = trial };
                 yield break;
@@ -415,7 +416,7 @@ namespace SephPlanner.Core.Solver
 
                 // 효과를 내는 석판이 칸을 막으려고 세운 채움이다. 채움만 덜면 석판은 남은 채 칸만 빈다.
                 if (problem.PinnedTablets.ContainsKey(charm.InstanceId)) continue;
-                var trial = Clone(problem);
+                var trial = Clone(problem, captureBaseline: false);
                 trial.Charms.RemoveAll(value => value.InstanceId == charm.InstanceId);
                 trial.CurrentCharms.Remove(charm.InstanceId);
                 trial.PlannedCharms.Remove(charm.InstanceId);
@@ -449,7 +450,7 @@ namespace SephPlanner.Core.Solver
             {
                 if (tablet.Definition.CannotDiscard) continue;
                 var removed = problem.Tablets.FindIndex(value => value.InstanceId == tablet.InstanceId);
-                var trial = Clone(problem);
+                var trial = Clone(problem, captureBaseline: false);
                 trial.Tablets.RemoveAll(value => value.InstanceId == tablet.InstanceId);
                 trial.CurrentTablets.Remove(tablet.InstanceId);
                 trial.PlannedTablets.Remove(tablet.InstanceId);
@@ -520,9 +521,9 @@ namespace SephPlanner.Core.Solver
             return true;
         }
 
-        internal static PlacementProblem Clone(PlacementProblem problem)
+        internal static PlacementProblem Clone(PlacementProblem problem, bool captureBaseline = true)
         {
-            PlacementSolver.CaptureProtectedActivation(problem);
+            if (captureBaseline) PlacementSolver.CaptureProtectedActivation(problem);
             var clone = new PlacementProblem
             {
                 Grid = problem.Grid,

@@ -1,10 +1,14 @@
 ﻿<Project>
   <PropertyGroup>
-    <!-- 배포 버전. 릴리스 zip 이름과 어셈블리 버전이 여기서 나온다. -->
-    <Version>0.6.7</Version>
+    <!-- 배포 버전. 창작마당 패키지 메타데이터와 어셈블리 버전이 여기서 나온다. -->
+    <Version>0.6.8</Version>
     <AnalysisLevel>latest-recommended</AnalysisLevel>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <Deterministic>true</Deterministic>
+    <PathMap>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)'))=/_/</PathMap>
   </PropertyGroup>
   <PropertyGroup>
     <!--

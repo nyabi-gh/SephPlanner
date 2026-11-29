@@ -34,10 +34,16 @@ namespace SephPlanner.Plugin.Net
         public static readonly Uri DefaultEndpointUri = new Uri(DefaultEndpoint);
         public static readonly string DefaultConsentKey = ConsentKey(DefaultEndpointUri);
 
-        public async Task<string> SendAsync(Uri endpoint, string consent, Guid reportId, byte[] archive, CancellationToken cancellation)
+        public Task<string> SendAsync(Uri endpoint, string consent, Guid reportId, byte[] archive, CancellationToken cancellation) =>
+            SendCoreAsync(endpoint, consent, ConsentKey(endpoint), reportId, archive, cancellation);
+
+        public Task<string> SendAutomaticAsync(Uri endpoint, string automaticConsent, Guid reportId, byte[] archive, CancellationToken cancellation) =>
+            SendCoreAsync(endpoint, automaticConsent, AutomaticDiagnosticPolicy.ConsentKey(endpoint), reportId, archive, cancellation);
+
+        private async Task<string> SendCoreAsync(Uri endpoint, string consent, string expectedConsent, Guid reportId, byte[] archive, CancellationToken cancellation)
         {
             if (endpoint.Scheme != Uri.UriSchemeHttps || endpoint.UserInfo.Length != 0 || endpoint.Fragment.Length != 0 ||
-                endpoint.Query.Length != 0 || consent != ConsentKey(endpoint))
+                endpoint.Query.Length != 0 || consent != expectedConsent)
                 throw new Phrase("진단 수신 주소에 대한 전송 동의가 없습니다.").As(message => new InvalidOperationException(message));
             if (reportId == Guid.Empty || archive.Length == 0 || archive.Length > DiagnosticArchive.MaximumArchiveBytes)
                 throw new Phrase("전송할 진단 자료가 올바르지 않습니다.").As(message => new InvalidDataException(message));

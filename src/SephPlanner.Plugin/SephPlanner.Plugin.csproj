@@ -13,6 +13,7 @@
     <!-- 게임 DLL을 참조만 하고 출력 폴더로 복사하지 않는다. 배포물에 게임 저작물이 섞이면 안 된다. -->
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <GenerateDependencyFile>false</GenerateDependencyFile>
+    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
     <WorkshopPackageDir>$(MSBuildThisFileDirectory)..\..\artifacts\workshop\sephplanner\</WorkshopPackageDir>
   </PropertyGroup>
 
@@ -92,6 +93,7 @@ File.WriteAllText(Destination, root.ToString(Formatting.Indented).Replace("\r\n"
                            Description="$(MSBuildThisFileDirectory)workshop-description.txt"
                            Destination="$(WorkshopPackageDir)metadata.json"
                            GameLanguages="de-DE;en-US;es-ES;fr-FR;it-IT;ja-JP;ko-KR;pl-PL;pt-BR;ru-RU;sv-SE;th-TH;tr-TR;zh-CN;zh-TW" />
+    <RemoveDir Directories="$(WorkshopPackageDir)bin" />
     <Copy SourceFiles="$(TargetPath);$(TargetDir)SephPlanner.Core.dll" DestinationFolder="$(WorkshopPackageDir)bin" />
   </Target>
 

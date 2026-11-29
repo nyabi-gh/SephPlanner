@@ -25,12 +25,22 @@ namespace SephPlanner.Core.Text
     public static class Localization
     {
         private static int _current;
+        private static readonly AsyncLocal<Language?> Scoped = new AsyncLocal<Language?>();
 
         public static Language Current
         {
-            get => (Language)Volatile.Read(ref _current);
+            get => Scoped.Value ?? (Language)Volatile.Read(ref _current);
             set => Volatile.Write(ref _current, (int)value);
         }
+
+        private static CultureInfo CultureFor(Language language) => language switch
+        {
+            Language.English => CultureInfo.GetCultureInfo("en-US"),
+            Language.Japanese => CultureInfo.GetCultureInfo("ja-JP"),
+            Language.ChineseSimplified => CultureInfo.GetCultureInfo("zh-CN"),
+            Language.ChineseTraditional => CultureInfo.GetCultureInfo("zh-TW"),
+            _ => CultureInfo.GetCultureInfo("ko-KR"),
+        };
 
         /// <summary>게임 <c>LocalizationManager</c> 가 쓰는 언어 코드.</summary>
         public static string Code(Language language) => language switch
@@ -80,18 +90,20 @@ namespace SephPlanner.Core.Text
         /// </summary>
         public static string Tr(string korean, params object?[] args)
         {
-            var template = Strings.Find(korean, Current) ?? korean;
-            return Format(template, args);
+            var language = Current;
+            var template = Strings.Find(korean, language) ?? korean;
+            return Format(template, args, CultureFor(language));
         }
 
-        internal static string Format(string template, object?[] args)
+        internal static string Format(string template, object?[] args, CultureInfo? culture = null)
         {
-            if (template.Contains('|')) template = Particles(template, args);
-            return args.Length == 0 ? template : string.Format(CultureInfo.CurrentCulture, template, args);
+            var provider = culture ?? CultureFor(Current);
+            if (template.Contains('|')) template = Particles(template, args, provider);
+            return args.Length == 0 ? template : string.Format(provider, template, args);
         }
 
         /// <summary><c>{n|A/B}</c> 를 <c>{n}</c> 과 고른 조사로 바꾼다.</summary>
-        private static string Particles(string template, object?[] args)
+        private static string Particles(string template, object?[] args, CultureInfo provider)
         {
             var text = new StringBuilder(template.Length);
             var i = 0;
@@ -112,7 +124,7 @@ namespace SephPlanner.Core.Text
                     continue;
                 }
                 var pair = template.Substring(bar + 1, close - bar - 1).Split('/');
-                var word = index < args.Length ? Convert.ToString(args[index], CultureInfo.CurrentCulture) ?? "" : "";
+                var word = index < args.Length ? Convert.ToString(args[index], provider) ?? "" : "";
                 text.Append(template, i, open - i);
                 text.Append('{').Append(index).Append('}');
                 text.Append(pair.Length == 2 ? Particle(word, pair[0], pair[1]) : string.Join("/", pair));
@@ -132,12 +144,21 @@ namespace SephPlanner.Core.Text
             return (last - '가') % 28 != 0 ? afterConsonant : afterVowel;
         }
 
-        /// <summary>테스트가 언어를 잠시 바꿨다 되돌린다.</summary>
+        /// <summary>테스트가 언어를 잠시 바꿨다 되돌린다. 활성 스코프 안이면 스코프 값을 바꾼다.</summary>
         public static IDisposable Use(Language language)
         {
-            var previous = Current;
+            if (Scoped.Value.HasValue) return Scope(language);
+            var previous = (Language)Volatile.Read(ref _current);
             Current = language;
             return new Restore(previous);
+        }
+
+        /// <summary>현재 비동기 실행 흐름에만 언어를 묶는다. 백그라운드 풀이와 동시 리플레이가 전역 언어를 건드리지 않게 한다.</summary>
+        public static IDisposable Scope(Language language)
+        {
+            var previous = Scoped.Value;
+            Scoped.Value = language;
+            return new ScopeRestore(previous);
         }
 
         private sealed class Restore : IDisposable
@@ -145,6 +166,13 @@ namespace SephPlanner.Core.Text
             private readonly Language _previous;
             public Restore(Language previous) { _previous = previous; }
             public void Dispose() => Current = _previous;
+        }
+
+        private sealed class ScopeRestore : IDisposable
+        {
+            private readonly Language? _previous;
+            public ScopeRestore(Language? previous) { _previous = previous; }
+            public void Dispose() => Scoped.Value = _previous;
         }
 
         internal static IEnumerable<Language> Translated()

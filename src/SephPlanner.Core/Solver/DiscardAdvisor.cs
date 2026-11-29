@@ -75,10 +75,11 @@ namespace SephPlanner.Core.Solver
                 .Concat(problem.Tablets.Where(t => !t.Definition.CannotDiscard).Select(t => (t.InstanceId, Tablet: true)))
                 .OrderBy(c => c.InstanceId);
 
+            PlacementSolver.CaptureProtectedActivation(problem);
             foreach (var candidate in candidates)
             {
                 cancellation.ThrowIfCancellationRequested();
-                var trial = OfferAdvisor.Clone(problem);
+                var trial = OfferAdvisor.Clone(problem, captureBaseline: false);
                 string name;
                 var yardstick = candidateLayouts;
                 var soonYardstick = soonLayouts;

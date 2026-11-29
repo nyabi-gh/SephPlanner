@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -22,6 +23,7 @@ public sealed class DiagnosticStore : IDisposable
     // 보낸 곳을 디스크에 남기면 동의 창이 알리지 않은 자료를 14일 쥐게 된다. 그래서 메모리에만 두고,
     // 다시 시작하면 그 전 제보는 어느 곳의 몫에도 들지 않는다.
     private readonly Dictionary<Guid, string> _sources = new();
+    private readonly ConcurrentDictionary<Guid, (string Category, string Note)> _notes = new();
     private readonly DiagnosticHealth? _health;
 
     public DiagnosticStore(DiagnosticServerOptions options, DiagnosticHealth? health = null)
@@ -38,25 +40,25 @@ public sealed class DiagnosticStore : IDisposable
         var temporary = Path.Combine(_options.StorageDirectory, Guid.NewGuid().ToString("N") + ".upload");
         try
         {
-            await using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 8192, true))
+            long total = 0;
+            (string Category, string Note) summary;
+            await using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 8192, true))
             {
+                using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
                 var buffer = new byte[8192];
-                long total = 0;
                 int read;
                 while ((read = await input.ReadAsync(buffer, cancellation)) != 0)
                 {
                     total += read;
                     if (total > DiagnosticArchive.MaximumArchiveBytes) throw new InvalidDataException("진단 압축 파일이 너무 큽니다.");
+                    hasher.AppendData(buffer, 0, read);
                     await output.WriteAsync(buffer.AsMemory(0, read), cancellation);
                 }
+                if (Convert.ToHexStringLower(hasher.GetHashAndReset()) != expectedHash)
+                    throw new InvalidDataException("진단 자료의 해시가 다릅니다.");
                 await output.FlushAsync(cancellation);
-                output.Flush(true);
-            }
-            var bytes = await File.ReadAllBytesAsync(temporary, cancellation);
-            if (DiagnosticArchive.Hash(bytes) != expectedHash) throw new InvalidDataException("진단 자료의 해시가 다릅니다.");
-            using (var content = new MemoryStream(bytes))
-            {
-                var header = Header(DiagnosticArchive.ReadEntries(content)["report.json"]);
+                output.Position = 0;
+                var header = Header(DiagnosticArchive.ReadEntries(output)["report.json"]);
                 if (header.Version != DiagnosticArchive.SchemaVersion || header.ReportId != id.ToString("N"))
                     throw new InvalidDataException("진단 설명의 형식 또는 제보 번호가 다릅니다.");
                 // 메모 길이를 서버에서도 지킨다. 500자 제한이 클라이언트에만 있으면 손으로 지은 요청 몇 건으로 관리자 목록이
@@ -64,12 +66,16 @@ public sealed class DiagnosticStore : IDisposable
                 if (header.Note is { } note && (note.Category?.Length > MaximumLabelLength || note.CategoryLabel?.Length > MaximumLabelLength ||
                                                 note.Text?.Length > DiagnosticNote.MaximumTextLength))
                     throw new InvalidDataException("진단 메모의 형식 또는 길이가 올바르지 않습니다.");
+                summary = header.Note is null
+                    ? ("", "")
+                    : (Shown(header.Note.CategoryLabel ?? "", MaximumLabelLength), Shown(header.Note.Text ?? "", DiagnosticNote.MaximumTextLength));
+                output.Flush(true);
             }
 
             await _gate.WaitAsync(cancellation);
             try
             {
-                DeleteExpired();
+                var stored = DeleteExpired(out _);
                 var destination = PathFor(id);
                 if (File.Exists(destination))
                 {
@@ -77,19 +83,29 @@ public sealed class DiagnosticStore : IDisposable
                     var hash = Convert.ToHexStringLower(await SHA256.HashDataAsync(existing, cancellation));
                     return hash == expectedHash ? DiagnosticSaveResult.Duplicate : DiagnosticSaveResult.Conflict;
                 }
-                var stored = StoredFiles().ToArray();
                 var own = stored.Where(file => _sources.TryGetValue(IdOf(file), out var owner) && owner == source).ToArray();
-                if (own.Length >= _options.MaximumReportsPerSource || own.Sum(file => file.Length) + bytes.Length > _options.MaximumStorageBytesPerSource)
+                if (own.Length >= _options.MaximumReportsPerSource || own.Sum(file => file.Length) + total > _options.MaximumStorageBytesPerSource)
                     return DiagnosticSaveResult.SourceFull;
-                if (stored.Length >= _options.MaximumReports || stored.Sum(file => file.Length) + bytes.Length > _options.MaximumStorageBytes)
+                if (stored.Count >= _options.MaximumReports || stored.Sum(file => file.Length) + total > _options.MaximumStorageBytes)
                     return DiagnosticSaveResult.Full;
                 File.Move(temporary, destination);
                 _sources[id] = source;
+                _notes[id] = summary;
                 return DiagnosticSaveResult.Created;
             }
             finally { _gate.Release(); }
         }
-        finally { if (File.Exists(temporary)) File.Delete(temporary); }
+        finally
+        {
+            try
+            {
+                if (File.Exists(temporary)) File.Delete(temporary);
+            }
+            catch (IOException)
+            {
+                // 임시 파일 삭제 실패로 원본 예외나 응답이 가려지지 않게 한다. 재시작 시 *.upload 정리가 수거한다.
+            }
+        }
     }
 
     public async Task<IReadOnlyList<DiagnosticStoredReport>> ListAsync(int offset, CancellationToken cancellation)
@@ -98,17 +114,19 @@ public sealed class DiagnosticStore : IDisposable
         await _gate.WaitAsync(cancellation);
         try
         {
-            DeleteExpired();
-            page = StoredFiles().OrderByDescending(file => file.LastWriteTimeUtc).ThenBy(file => file.Name, StringComparer.Ordinal)
+            page = DeleteExpired(out _).OrderByDescending(file => file.LastWriteTimeUtc).ThenBy(file => file.Name, StringComparer.Ordinal)
                 .Skip(offset).Take(100).ToArray();
         }
         finally { _gate.Release(); }
-        // 메모는 잠금 밖에서 읽는다. 백 건을 푸는 동안 업로드가 기다리지 않게 한다. 그 사이 지워진 파일은 메모 없이 나온다.
+        // 메모는 잠금 밖에서 읽는다. 캐시된 항목은 압축을 다시 풀지 않는다.
         var rows = new List<DiagnosticStoredReport>(page.Length);
         foreach (var file in page)
         {
             cancellation.ThrowIfCancellationRequested();
-            var (category, note) = ReadNote(file);
+            var id = IdOf(file);
+            var (category, note) = _notes.TryGetValue(id, out var cached)
+                ? cached
+                : await ReadAndCacheNoteAsync(id, file, cancellation);
             rows.Add(new DiagnosticStoredReport(Path.GetFileNameWithoutExtension(file.Name), file.LastWriteTimeUtc, file.Length, category, note));
         }
         return rows;
@@ -119,9 +137,22 @@ public sealed class DiagnosticStore : IDisposable
         await _gate.WaitAsync(cancellation);
         try
         {
-            DeleteExpired();
+            DeleteExpired(out _);
             var path = PathFor(id);
             return File.Exists(path) ? await File.ReadAllBytesAsync(path, cancellation) : null;
+        }
+        finally { _gate.Release(); }
+    }
+
+    public async Task<Stream?> ReadStreamAsync(Guid id, CancellationToken cancellation)
+    {
+        await _gate.WaitAsync(cancellation);
+        try
+        {
+            DeleteExpired(out _);
+            var path = PathFor(id);
+            if (!File.Exists(path)) return null;
+            return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 8192, useAsync: true);
         }
         finally { _gate.Release(); }
     }
@@ -135,6 +166,7 @@ public sealed class DiagnosticStore : IDisposable
             if (!File.Exists(path)) return false;
             File.Delete(path);
             _sources.Remove(id);
+            _notes.TryRemove(id, out _);
             return true;
         }
         finally { _gate.Release(); }
@@ -145,7 +177,8 @@ public sealed class DiagnosticStore : IDisposable
         await _gate.WaitAsync(cancellation);
         try
         {
-            if (DeleteExpired() is { } failure) ExceptionDispatchInfo.Capture(failure).Throw();
+            DeleteExpired(out var failure);
+            if (failure is not null) ExceptionDispatchInfo.Capture(failure).Throw();
         }
         finally { _gate.Release(); }
     }
@@ -153,24 +186,39 @@ public sealed class DiagnosticStore : IDisposable
     /// <summary>
     /// 설명 파일에서 사용자 메모만 꺼낸다. 목록을 그리다가 자료 하나가 상했다고 목록 전체가
     /// 실패하면 나머지 제보까지 못 본다. 읽지 못한 줄은 메모 없이 보여 준다.
+    /// 삭제와 충돌하지 않게 <see cref="FileShare.Delete"/> 를 열고, 캐시 적재는 잠금 안에서 파일이 아직 같은 것일 때만 한다.
     /// </summary>
-    private static (string Category, string Note) ReadNote(FileInfo file)
+    private async Task<(string Category, string Note)> ReadAndCacheNoteAsync(Guid id, FileInfo file, CancellationToken cancellation)
     {
+        var expectedWrite = file.LastWriteTimeUtc;
+        (string Category, string Note) result;
         try
         {
-            using var stream = file.OpenRead();
+            using var stream = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
             var note = Header(DiagnosticArchive.ReadReport(stream)).Note;
-            return note is null ? ("", "") : (Shown(note.CategoryLabel ?? "", MaximumLabelLength), Shown(note.Text ?? "", DiagnosticNote.MaximumTextLength));
+            result = note is null
+                ? ("", "")
+                : (Shown(note.CategoryLabel ?? "", MaximumLabelLength), Shown(note.Text ?? "", DiagnosticNote.MaximumTextLength));
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or JsonException or DecoderFallbackException)
         {
             return ("", "");
         }
+
+        await _gate.WaitAsync(cancellation);
+        try
+        {
+            var path = PathFor(id);
+            if (File.Exists(path) && File.GetLastWriteTimeUtc(path) == expectedWrite)
+                _notes[id] = result;
+        }
+        finally { _gate.Release(); }
+        return result;
     }
 
     /// <summary>
     /// 설명 파일에서 서버가 보는 칸만 읽는다. 문서 전체를 <see cref="JsonDocument"/>로 펴면 값싼 토큰을 빽빽이 채운
-    /// 16MB 설명 하나가 수백 MB 를 쓴다. 이 방식은 나머지 값을 건너뛰며 문법만 검사한다.
+    /// 설명 하나가 수백 MB 를 쓴다. 이 방식은 나머지 값을 건너뛰며 문법만 검사한다.
     /// </summary>
     private static ReportHeader Header(byte[] report) =>
         JsonSerializer.Deserialize<ReportHeader>(report) ?? throw new InvalidDataException("진단 설명이 비었습니다.");
@@ -188,6 +236,7 @@ public sealed class DiagnosticStore : IDisposable
     private static string Shown(string text, int maximum)
     {
         var length = Math.Min(text.Length, maximum);
+        if (length == 0) return "";
         if (length < text.Length && char.IsHighSurrogate(text[length - 1])) length--;
         var builder = new StringBuilder(length);
         foreach (var character in text.AsSpan(0, length))
@@ -204,24 +253,33 @@ public sealed class DiagnosticStore : IDisposable
     /// 하나를 못 지워도 나머지는 지우고, 업로드·목록·조회도 멈추지 않는다. 정리 실패로 요청이 모두 500 이면 서버가 멎은
     /// 것과 같다. 실패는 <c>/health</c> 가 알리고, 정리에 성공하면 곧바로 거둔다.
     /// </summary>
-    private Exception? DeleteExpired()
+    private List<FileInfo> DeleteExpired(out Exception? failure)
     {
         var before = DateTime.UtcNow.AddDays(-_options.RetentionDays);
-        Exception? failure = null;
-        foreach (var file in StoredFiles().Where(file => file.LastWriteTimeUtc < before).ToArray())
+        failure = null;
+        var remaining = new List<FileInfo>();
+        foreach (var file in StoredFiles().ToArray())
         {
+            if (file.LastWriteTimeUtc >= before)
+            {
+                remaining.Add(file);
+                continue;
+            }
             try
             {
                 file.Delete();
-                _sources.Remove(IdOf(file));
+                var id = IdOf(file);
+                _sources.Remove(id);
+                _notes.TryRemove(id, out _);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
                 failure ??= exception;
+                remaining.Add(file);
             }
         }
         if (_health is not null) _health.Failure = failure is null ? null : DiagnosticHealth.PruneFailure;
-        return failure;
+        return remaining;
     }
 
     public void Dispose() => _gate.Dispose();

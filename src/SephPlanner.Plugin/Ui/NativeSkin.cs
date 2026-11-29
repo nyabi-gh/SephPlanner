@@ -30,6 +30,10 @@ namespace SephPlanner.Plugin.Ui
         /// <summary>합성 재료 표. 양보 표시와 같은 까닭으로 글꼴에 있는지 보고 정한다.</summary>
         public string FirstMark { get; private set; } = Core.Planning.Explain.FirstMark;
         public string SecondMark { get; private set; } = Core.Planning.Explain.SecondMark;
+        public string StarMark { get; private set; } = "★";
+        public string FilledDot { get; private set; } = "●";
+        public string EmptyDot { get; private set; } = "○";
+        public string CapMark { get; private set; } = "↑";
 
         /// <summary>게임 HUD 글자 크기의 중앙값. 우리 크기는 전부 여기에 대한 비율이다.</summary>
         public float BaseSize { get; private set; } = 12f;
@@ -37,18 +41,18 @@ namespace SephPlanner.Plugin.Ui
         /// <summary>무엇을 어디서 빌려 왔는지. 스파이크의 판단 근거라 로그로 남긴다.</summary>
         public string Origin { get; private set; } = "";
 
-        // 게임 패널에서 채집한 팔레트.
+        // 게임 패널에서 채집한 팔레트. 비활성·경고 글자는 SlotFill(#4A333A) 위 WCAG AA 4.5:1 이상을 지키도록 보정했다.
         public static readonly Color Outline = Rgb(0x10, 0x0A, 0x0C);
         public static readonly Color Frame = Rgb(0xA9, 0x7C, 0x74);
         public static readonly Color PanelFill = Rgb(0x24, 0x1A, 0x1D);
         public static readonly Color TextBright = Rgb(0xF2, 0xE8, 0xD2);
         public static readonly Color Text = Rgb(0xD9, 0xCB, 0xB2);
-        public static readonly Color TextDim = Rgb(0x9C, 0x8B, 0x7C);
+        public static readonly Color TextDim = Rgb(0xC2, 0xB5, 0xA8);
         public static readonly Color Good = Rgb(0x66, 0xD9, 0x6E);
-        public static readonly Color Bad = Rgb(0xE8, 0x60, 0x52);
+        public static readonly Color Bad = Rgb(0xFF, 0x8A, 0x80);
         public static readonly Color Amber = Rgb(0xE0, 0xA6, 0x3C);
         public static readonly Color GoldEdge = Rgb(0xF2, 0xC1, 0x4E);
-        public static readonly Color Orange = Rgb(0xE0, 0x88, 0x40);
+        public static readonly Color Orange = Rgb(0xFA, 0xA8, 0x5C);
         public static readonly Color SlotFill = Rgb(0x4A, 0x33, 0x3A);
         public static readonly Color SlotEdge = Rgb(0x2A, 0x1D, 0x21);
         public static readonly Color EmptyFill = Rgb(0x1C, 0x14, 0x17);
@@ -94,12 +98,18 @@ namespace SephPlanner.Plugin.Ui
                 skin.BaseSize = sizes[sizes.Count / 2];
             }
 
-            if (skin.Font != null && !skin.Font.HasCharacter('▽', searchFallbacks: true)) skin.YieldMark = "v";
-            if (skin.Font != null &&
-                (!skin.Font.HasCharacter('①', searchFallbacks: true) || !skin.Font.HasCharacter('②', searchFallbacks: true)))
+            if (skin.Font != null)
             {
-                skin.FirstMark = "(1)";
-                skin.SecondMark = "(2)";
+                if (!skin.Font.HasCharacter('▽', searchFallbacks: true)) skin.YieldMark = "v";
+                if (!skin.Font.HasCharacter('①', searchFallbacks: true) || !skin.Font.HasCharacter('②', searchFallbacks: true))
+                {
+                    skin.FirstMark = "(1)";
+                    skin.SecondMark = "(2)";
+                }
+                if (!skin.Font.HasCharacter('★', searchFallbacks: true)) skin.StarMark = "*";
+                if (!skin.Font.HasCharacter('●', searchFallbacks: true)) skin.FilledDot = "[x]";
+                if (!skin.Font.HasCharacter('○', searchFallbacks: true)) skin.EmptyDot = "[ ]";
+                if (!skin.Font.HasCharacter('↑', searchFallbacks: true)) skin.CapMark = "^";
             }
 
             skin.Origin =

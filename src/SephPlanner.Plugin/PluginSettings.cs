@@ -143,10 +143,10 @@ namespace SephPlanner.Plugin
             MarginX = config.Bind(
                 "NativePanel", "MarginX", DefaultPanelMargin,
                 "모서리에서 가로로 띄울 거리. 게임 HUD 글자 크기의 배수라 해상도가 달라도 같게 보인다.",
-                0f, 40f);
+                0f, 120f);
             MarginY = config.Bind(
                 "NativePanel", "MarginY", DefaultPanelMargin,
-                "모서리에서 세로로 띄울 거리. 이동 모드로 옮기면 여기에 저장된다.", 0f, 40f);
+                "모서리에서 세로로 띄울 거리. 이동 모드로 옮기면 여기에 저장된다.", 0f, 120f);
             Width = config.Bind(
                 "NativePanel", "WidthScale", 26f,
                 "화면의 가로 폭. 역시 게임 HUD 글자 크기의 배수다. 글씨가 잘리면 키운다.",
@@ -423,6 +423,7 @@ namespace SephPlanner.Plugin
             Bind = value => entry.Value = value,
             Reset = () => entry.Value = entry.DefaultValue,
             Warning = () => ShortcutWarning(entry),
+            CannotUnbind = entry == SettingsKey,
         };
 
         private string ShortcutWarning(Setting<Shortcut> entry)
@@ -503,6 +504,8 @@ namespace SephPlanner.Plugin
 
         private static string Short(KeyCode key)
         {
+            if (key >= KeyCode.Alpha0 && key <= KeyCode.Alpha9)
+                return ((int)(key - KeyCode.Alpha0)).ToString(System.Globalization.CultureInfo.InvariantCulture);
             switch (key)
             {
                 case KeyCode.LeftControl: return Tr("왼Ctrl");
@@ -511,7 +514,12 @@ namespace SephPlanner.Plugin
                 case KeyCode.RightAlt: return Tr("오른Alt");
                 case KeyCode.LeftShift: return Tr("왼Shift");
                 case KeyCode.RightShift: return Tr("오른Shift");
+                case KeyCode.LeftWindows:
+                case KeyCode.RightWindows: return "Win";
                 case KeyCode.Return: return "Enter";
+                case KeyCode.KeypadEnter: return "NumEnter";
+                case KeyCode.BackQuote: return "`";
+                case KeyCode.Slash: return "/";
                 default: return key.ToString();
             }
         }

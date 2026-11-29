@@ -8,6 +8,7 @@ using SephPlanner.Core.Runtime;
 using SephPlanner.Core.Solver;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using static SephPlanner.Core.Text.Localization;
@@ -85,7 +86,7 @@ namespace SephPlanner.Plugin.Ui
         }
 
         protected override string Title => Tr("SephPlanner 빌드");
-        protected override float WidthRatio => 38f;
+        protected override float WidthRatio => 40.5f;
         protected override GameObject DefaultFocus =>
             _presetButton != null ? _presetButton.gameObject : null;
 
@@ -217,17 +218,24 @@ namespace SephPlanner.Plugin.Ui
         /// </summary>
         public void PollPaging()
         {
-            if (!HasControl || _entries.Count <= RowsPerPage) return;
+            if (!HasControl) return;
+
+            var pad = Gamepad.current;
+            if (_tab == Tab.Charms && pad != null && pad.buttonWest.wasPressedThisFrame)
+                StepFocusedDown();
+
+            if (_entries.Count <= RowsPerPage) return;
 
             var module = UIInputModule.current;
             var keyboard = Keyboard.current;
-            var pad = Gamepad.current;
-            var previous = (module != null
-                    ? module.prevTabAction.action.WasPressedThisFrame()
+            var prevAction = module != null ? module.prevTabAction?.action : null;
+            var nextAction = module != null ? module.nextTabAction?.action : null;
+            var previous = (prevAction != null
+                    ? prevAction.WasPressedThisFrame()
                     : keyboard != null && keyboard.qKey.wasPressedThisFrame)
                 || (pad != null && pad.leftShoulder.wasPressedThisFrame);
-            var next = (module != null
-                    ? module.nextTabAction.action.WasPressedThisFrame()
+            var next = (nextAction != null
+                    ? nextAction.WasPressedThisFrame()
                     : keyboard != null && keyboard.eKey.wasPressedThisFrame)
                 || (pad != null && pad.rightShoulder.wasPressedThisFrame);
 
@@ -241,6 +249,19 @@ namespace SephPlanner.Plugin.Ui
             }
 
             if (previous != next) TurnPage(previous ? -1 : 1);
+        }
+
+        private void StepFocusedDown()
+        {
+            var selected = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
+            if (selected == null) return;
+            foreach (var row in _rows)
+            {
+                if (row.Entry == null || !row.Owns(selected)) continue;
+                if (row.OwnsCap(selected)) StepCap(row.Entry, -1);
+                else Toggle(row.Entry, -1);
+                return;
+            }
         }
 
         public override void Refresh()
@@ -283,8 +304,10 @@ namespace SephPlanner.Plugin.Ui
 
         private void RenderTabs()
         {
-            _comboTab.color = _tab == Tab.Combos ? NativeSkin.Mint : NativeSkin.TextDim;
-            _charmTab.color = _tab == Tab.Charms ? NativeSkin.Mint : NativeSkin.TextDim;
+            _comboTab.color = _tab == Tab.Combos ? NativeSkin.GoldEdge : NativeSkin.TextDim;
+            _comboTab.fontStyle = _tab == Tab.Combos ? FontStyles.Underline : FontStyles.Normal;
+            _charmTab.color = _tab == Tab.Charms ? NativeSkin.GoldEdge : NativeSkin.TextDim;
+            _charmTab.fontStyle = _tab == Tab.Charms ? FontStyles.Underline : FontStyles.Normal;
 
             if (_tab == Tab.Combos)
             {
@@ -329,6 +352,18 @@ namespace SephPlanner.Plugin.Ui
             _pageLabel.text = $"{_page + 1} / {LastPage + 1}";
             _pageKeys.text = PadInput.InUse() ? "LB/RB" : Tr("Q/E · 휠");
             Widgets.SetActive(_pager, _entries.Count > RowsPerPage);
+
+            if (IsOpen && EventSystem.current != null)
+            {
+                var current = EventSystem.current.currentSelectedGameObject;
+                if (current != null && !current.activeInHierarchy)
+                {
+                    var fallback = _entries.Count > 0 && _rows.Count > 0
+                        ? _rows[0].Rect.gameObject
+                        : (_tab == Tab.Combos ? _comboTab.gameObject : _charmTab.gameObject);
+                    EventSystem.current.SetSelectedGameObject(fallback);
+                }
+            }
 
             if (_entries.Count > 0) return;
 
@@ -754,28 +789,33 @@ namespace SephPlanner.Plugin.Ui
                 _options = Widgets.Rect("Options", rect);
                 Widgets.Row(_options, b * 0.3f);
                 Widgets.Fixed(_options, b * 1.3f);
+                _dot = skin.FilledDot + " ";
                 _retain = Widgets.Clickable("Retain", _options, skin, b * 0.75f, NativeSkin.TextDim, () => onRetain(_entry));
-                _retain.text = Tr("사용 유지");
-                Widgets.Fixed(_retain.rectTransform, b * 1.3f, b * 4.2f);
+                Widgets.Fixed(_retain.rectTransform, b * 1.3f, b * 4.8f);
                 _deactivation = Widgets.Clickable("Deactivation", _options, skin, b * 0.75f, NativeSkin.TextDim, () => onDeactivation(_entry));
-                _deactivation.text = Tr("끄기 허용");
-                Widgets.Fixed(_deactivation.rectTransform, b * 1.3f, b * 4.2f);
+                Widgets.Fixed(_deactivation.rectTransform, b * 1.3f, b * 4.8f);
                 _support = Widgets.Clickable("Support", _options, skin, b * 0.75f, NativeSkin.TextDim, () => onSupport(_entry));
-                _support.text = Tr("침·모래시계·별조각 우선");
-                Widgets.Fixed(_support.rectTransform, b * 1.3f, b * 10.5f);
+                Widgets.Fixed(_support.rectTransform, b * 1.3f, b * 13.0f);
                 _cap = Widgets.Clickable("Cap", _options, skin, b * 0.75f, NativeSkin.TextDim, () => onCap(_entry, 1));
-                Widgets.Fixed(_cap.rectTransform, b * 1.3f, b * 5.2f);
+                Widgets.Fixed(_cap.rectTransform, b * 1.3f, b * 5.6f);
                 _hold = Widgets.Clickable("Hold", _options, skin, b * 0.75f, NativeSkin.TextDim, () => onHold(_entry));
-                _hold.text = Tr("조건 무시 칸");
                 _hold.alignment = TextAlignmentOptions.MidlineRight;
-                Widgets.Fixed(_hold.rectTransform, b * 1.3f, b * 6f);
+                Widgets.Fixed(_hold.rectTransform, b * 1.3f, b * 7.5f);
             }
+
+            private readonly string _dot;
 
             public Entry Entry => _entry;
             public RectTransform Rect => _background.rectTransform;
 
             /// <summary>레벨 제한 버튼의 자리. 우클릭을 여기서 받아 한 단계 내린다.</summary>
             public RectTransform CapRect => _cap.rectTransform;
+
+            public bool Owns(GameObject target) =>
+                target != null && (target.transform == Rect || target.transform.IsChildOf(Rect));
+
+            public bool OwnsCap(GameObject target) =>
+                target != null && (target.transform == CapRect || target.transform.IsChildOf(CapRect));
 
             public void Show(Entry entry)
             {
@@ -786,17 +826,21 @@ namespace SephPlanner.Plugin.Ui
                 _name.text = (entry.Mark ?? (entry.Selected ? "● " : "○ ")) + entry.Name;
                 _name.color = entry.Selected ? NativeSkin.Mint : NativeSkin.Text;
                 _detail.text = entry.Detail;
+                _retain.text = (entry.Retained ? _dot : "") + Tr("사용 유지");
                 _retain.color = entry.Retained ? NativeSkin.Mint : NativeSkin.TextDim;
                 Widgets.SetActive(_retain, entry.EntityId != 0);
+                _deactivation.text = (entry.AllowDeactivation ? _dot : "") + Tr("끄기 허용");
                 _deactivation.color = entry.AllowDeactivation ? NativeSkin.Mint : NativeSkin.TextDim;
                 Widgets.SetActive(_deactivation, entry.EntityId != 0);
+                _support.text = (entry.SupportTarget ? _dot : "") + Tr("침·모래시계·별조각 우선");
                 _support.color = entry.SupportTarget ? NativeSkin.Mint : NativeSkin.TextDim;
                 Widgets.SetActive(_support, entry.EntityId != 0 && (entry.CanSupport || entry.SupportTarget));
                 _cap.text = entry.LevelCap is int cap
-                    ? cap == PlanPreferences.ComboOnly ? Tr("콤보만") : Tr("{0}레벨까지", cap)
+                    ? _dot + (cap == PlanPreferences.ComboOnly ? Tr("콤보만") : Tr("{0}레벨까지", cap))
                     : Tr("강화 양보 기준");
                 _cap.color = entry.LevelCap.HasValue ? NativeSkin.Mint : NativeSkin.TextDim;
                 Widgets.SetActive(_cap, entry.EntityId != 0);
+                _hold.text = (entry.Held ? _dot : "") + Tr("조건 무시 칸");
                 _hold.color = entry.Held ? NativeSkin.Mint : NativeSkin.TextDim;
                 Widgets.SetActive(_hold, entry.EntityId != 0);
                 Widgets.SetActive(_background, true);

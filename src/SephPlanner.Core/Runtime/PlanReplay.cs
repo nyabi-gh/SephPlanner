@@ -83,7 +83,7 @@ namespace SephPlanner.Core.Runtime
             Text.Language language = Text.Language.Korean;
             if (Language != null && !Text.Localization.TryParse(Language, out language))
                 throw new InvalidDataException("알 수 없는 화면 언어입니다: " + Language);
-            using (Text.Localization.Use(language)) return RebuildIn(allowModelChange);
+            using (Text.Localization.Scope(language)) return RebuildIn(allowModelChange);
         }
 
         private Plan RebuildIn(bool allowModelChange)

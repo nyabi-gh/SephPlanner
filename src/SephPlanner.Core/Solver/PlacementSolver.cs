@@ -269,12 +269,30 @@ namespace SephPlanner.Core.Solver
                     results[index] = evaluate(index);
                 });
             }
-            catch (AggregateException failure) when (failure.InnerExceptions.Count == 1)
+            catch (AggregateException failure)
             {
-                // 한 스레드로 풀 때와 같은 예외를 내야 실패 기록이 같은 말을 한다.
-                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure.InnerExceptions[0]).Throw();
+                RethrowParallelFailure(failure);
             }
             return results;
+        }
+
+        private static void RethrowParallelFailure(AggregateException failure)
+        {
+            var flat = failure.Flatten();
+            if (flat.InnerExceptions.Count == 1)
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(flat.InnerExceptions[0]).Throw();
+            var allCanceled = flat.InnerExceptions.Count > 0;
+            foreach (var inner in flat.InnerExceptions)
+            {
+                if (inner is not OperationCanceledException)
+                {
+                    allCanceled = false;
+                    break;
+                }
+            }
+            if (allCanceled)
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(flat.InnerExceptions[0]).Throw();
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
         }
 
         private static Arrangement ImproveEmptySides(
@@ -808,6 +826,7 @@ namespace SephPlanner.Core.Solver
             // 추정 후보 밖으로 반환하지 않는 작업 공간이며, 동시 실행하는 풀이는 각자 소유한다.
             public readonly EstimateOccupancy Occupancy;
             public readonly SimulationResult Simulation;
+            public readonly bool[] Taken;
 
             private readonly GridSpec _grid;
             private readonly bool _anyMagic;
@@ -818,6 +837,7 @@ namespace SephPlanner.Core.Solver
                 _anyMagic = anyMagic;
                 Occupancy = new EstimateOccupancy(grid, anyMagic);
                 Simulation = new SimulationResult(grid, 0);
+                Taken = new bool[grid.Width * grid.Height];
             }
 
             /// <summary>표는 함께 쓰고 작업 공간만 따로 가진 사본. 빔 확장을 나눠 맡는 스레드마다 하나다.</summary>
@@ -1085,7 +1105,7 @@ namespace SephPlanner.Core.Solver
                 if (threads <= 1)
                 {
                     for (var parent = 0; parent < beam.Count; parent++)
-                        Expand(problem, cells, beam, parent, index, twin, placements, trial, model, expanded);
+                        Expand(problem, cells, beam, parent, index, twin, placements, trial, model, expanded, options.Cancellation);
                 }
                 else
                 {
@@ -1093,16 +1113,23 @@ namespace SephPlanner.Core.Solver
                     // 펼친 것과 같은 순서라야 한다 - 고르기의 정렬이 안정 정렬이 아니다.
                     var currentBeam = beam;
                     var tablet = index;
-                    System.Threading.Tasks.Parallel.For(0, threads, new System.Threading.Tasks.ParallelOptions
-                    { MaxDegreeOfParallelism = threads, CancellationToken = options.Cancellation }, part =>
+                    try
                     {
-                        var own = parts[part];
-                        own.Clear();
-                        var from = currentBeam.Count * part / threads;
-                        var to = currentBeam.Count * (part + 1) / threads;
-                        for (var parent = from; parent < to; parent++)
-                            Expand(problem, cells, currentBeam, parent, tablet, twin, placements, scratches[part], workers[part], own);
-                    });
+                        System.Threading.Tasks.Parallel.For(0, threads, new System.Threading.Tasks.ParallelOptions
+                        { MaxDegreeOfParallelism = threads, CancellationToken = options.Cancellation }, part =>
+                        {
+                            var own = parts[part];
+                            own.Clear();
+                            var from = currentBeam.Count * part / threads;
+                            var to = currentBeam.Count * (part + 1) / threads;
+                            for (var parent = from; parent < to; parent++)
+                                Expand(problem, cells, currentBeam, parent, tablet, twin, placements, scratches[part], workers[part], own, options.Cancellation);
+                        });
+                    }
+                    catch (AggregateException failure)
+                    {
+                        RethrowParallelFailure(failure);
+                    }
                     for (var part = 0; part < threads; part++) expanded.AddRange(parts[part]);
                 }
 
@@ -1118,10 +1145,15 @@ namespace SephPlanner.Core.Solver
         private static void Expand(
             PlacementProblem problem, List<GridPos> cells, List<List<TabletPlacement>> beam, int parent, int index,
             int[] twin, TabletPlacement[][] placements, List<TabletPlacement> trial, EstimateModel model,
-            List<(TabletPlacement Placement, PlacementQuality Score, int Parent)> expanded)
+            List<(TabletPlacement Placement, PlacementQuality Score, int Parent)> expanded,
+            System.Threading.CancellationToken cancellation)
         {
+            cancellation.ThrowIfCancellationRequested();
             var layout = beam[parent];
-            var taken = new HashSet<GridPos>(layout.Select(p => p.Position));
+            var taken = model.Taken;
+            Array.Clear(taken, 0, taken.Length);
+            foreach (var placed in layout)
+                taken[problem.Grid.ToIndex(placed.Position.X, placed.Position.Y)] = true;
             trial.Clear();
             trial.AddRange(layout);
             trial.Add(null!);
@@ -1135,8 +1167,9 @@ namespace SephPlanner.Core.Solver
             for (var cellIndex = 0; cellIndex < cells.Count; cellIndex++)
             {
                 var cell = cells[cellIndex];
-                if (taken.Contains(cell)) continue;
-                if (floor >= 0 && problem.Grid.ToIndex(cell.X, cell.Y) <= floor) continue;
+                var gridIndex = problem.Grid.ToIndex(cell.X, cell.Y);
+                if (taken[gridIndex]) continue;
+                if (floor >= 0 && gridIndex <= floor) continue;
 
                 foreach (var placement in placements[cellIndex])
                 {
@@ -1163,7 +1196,17 @@ namespace SephPlanner.Core.Solver
             List<(TabletPlacement Placement, PlacementQuality Score, int Parent)> expanded,
             List<List<TabletPlacement>> beam, SolverOptions options)
         {
-            expanded.Sort((a, b) => b.Score.CompareTo(a.Score));
+            expanded.Sort((a, b) =>
+            {
+                var order = b.Score.CompareTo(a.Score);
+                if (order != 0) return order;
+                order = a.Parent.CompareTo(b.Parent);
+                if (order != 0) return order;
+                order = a.Placement.Position.Y.CompareTo(b.Placement.Position.Y);
+                if (order != 0) return order;
+                order = a.Placement.Position.X.CompareTo(b.Placement.Position.X);
+                return order != 0 ? order : a.Placement.Rotation.CompareTo(b.Placement.Rotation);
+            });
             var parents = beam.Count;
 
             var quota = options.BeamWidth;
@@ -1290,7 +1333,7 @@ namespace SephPlanner.Core.Solver
             occupancy.Clear();
             foreach (var placement in layout) occupancy.Take(placement.Position);
             var result = model.Simulation;
-            TabletSimulator.RunInto(WithFixed(problem, layout), occupancy, result, problem.EffectsFor(null));
+            TabletSimulator.RunInto(layout, problem.FixedTablets, occupancy, result, problem.EffectsFor(null));
 
             var used = model.Used;
             var groups = model.Groups;
@@ -2606,6 +2649,7 @@ namespace SephPlanner.Core.Solver
             // 하얀 종이 같은 이웃 의존 가치를 최종 배치 기준으로 다시 매긴다.
             var neighbors = CharmsByCell(problem, positions);
 
+            var wastedLevels = 0;
             foreach (var charm in problem.Charms)
             {
                 if (!positions.TryGetValue(charm.InstanceId, out var position))
@@ -2617,6 +2661,7 @@ namespace SephPlanner.Core.Solver
 
                 arrangement.CharmPositions[charm.InstanceId] = position;
                 arrangement.Preference += Anchors(problem, charm, position);
+                wastedLevels += Waste(charm, position, result);
                 if (charm.Held && !charm.IsFiller && result.IgnoreCriteriaAt(position) <= 0)
                     arrangement.UnheldCharms.Add(charm.InstanceId);
 
@@ -2645,6 +2690,7 @@ namespace SephPlanner.Core.Solver
             }
 
             // 아티팩트가 놓인 칸은 인챈트가 더해진 위 값을, 나머지 칸은 시뮬레이션 값을 쓴다.
+            var unsafeEmpty = 0;
             for (var index = 0; index < problem.Grid.Storage; index++)
             {
                 var cell = problem.Grid.ToPosition(index);
@@ -2652,6 +2698,7 @@ namespace SephPlanner.Core.Solver
                     ? withEnchant
                     : result.EffectiveLevel(cell, 0);
                 if (result.IsDisabled(cell)) arrangement.DisabledCells.Add(cell);
+                if (!occupancy.HasItem(cell) && Unsafe(cell, result)) unsafeEmpty++;
             }
             foreach (var charm in problem.Charms)
             {
@@ -2692,9 +2739,8 @@ namespace SephPlanner.Core.Solver
             arrangement.Objective -= overflow;
             PriorityPlacement.Describe(problem, arrangement, neighbors, new CharmActivity(result, problem.Grid, occupancy));
             arrangement.CombinedCharms.AddRange(CombineRecipes.Groups(problem, positions));
-            var quality = ScoreOf(problem, layout, positions, occupancy, result, neighbors);
-            arrangement.UnsafeEmptyCells = quality.UnsafeEmpty;
-            arrangement.WastedLevels = quality.Waste;
+            arrangement.UnsafeEmptyCells = unsafeEmpty;
+            arrangement.WastedLevels = wastedLevels;
             return arrangement;
         }
     }

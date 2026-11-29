@@ -121,6 +121,7 @@ namespace SephPlanner.Core.Solver
 
             var mixedDefinition = TabletMix.Definition(catalog.Tablet(TabletMix.ResultEntityId));
 
+            PlacementSolver.CaptureProtectedActivation(problem);
             var advice = new List<MixAdvice>();
             for (var i = 0; i < materials.Count; i++)
             {
@@ -393,7 +394,7 @@ namespace SephPlanner.Core.Solver
         /// </summary>
         private static PlacementProblem Without(PlacementProblem problem, int first, int second)
         {
-            var clone = OfferAdvisor.Clone(problem);
+            var clone = OfferAdvisor.Clone(problem, captureBaseline: false);
             clone.Tablets.RemoveAll(tablet => tablet.InstanceId == first || tablet.InstanceId == second);
             clone.CurrentTablets.Remove(first);
             clone.CurrentTablets.Remove(second);

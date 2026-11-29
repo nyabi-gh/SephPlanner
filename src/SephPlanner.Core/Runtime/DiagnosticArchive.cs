@@ -15,8 +15,10 @@ namespace SephPlanner.Core.Runtime
         // 초기 운영 제한값이며 실측 최대 크기는 아니다. 서버에서는 더 낮은 운영 상한을 적용할 수 있다.
         public const int MaximumArchiveBytes = 8 * 1024 * 1024;
         public const int MaximumExpandedBytes = 16 * 1024 * 1024;
+        public const int MaximumReportBytes = 128 * 1024;
         public const int MaximumLogBytes = 256 * 1024;
         public const int MaximumGameLogBytes = 64 * 1024;
+        private const int MaximumInitialBufferBytes = 65536;
 
         private static readonly HashSet<string> Names = new HashSet<string>(StringComparer.Ordinal)
         { "report.json", "inventory-dump.txt", "inventory-snapshot.json", "plan.replay", "sephplanner.log" };
@@ -32,6 +34,8 @@ namespace SephPlanner.Core.Runtime
                 {
                     if (!Names.Contains(file.Key)) throw new Phrase("허용하지 않는 진단 파일입니다.").As(message => new InvalidDataException(message));
                     var bytes = Encoding.UTF8.GetBytes(file.Value);
+                    if (file.Key == "report.json" && bytes.Length > MaximumReportBytes)
+                        throw new Phrase("진단 설명 파일이 전송 크기 제한을 넘었습니다.").As(message => new InvalidDataException(message));
                     total += bytes.Length;
                     if (total > MaximumExpandedBytes) throw new Phrase("진단 자료가 전송 크기 제한을 넘었습니다.").As(message => new InvalidDataException(message));
                     using var stream = archive.CreateEntry(file.Key, CompressionLevel.Optimal).Open();
@@ -62,7 +66,10 @@ namespace SephPlanner.Core.Runtime
             {
                 if (!Names.Contains(entry.FullName) || files.ContainsKey(entry.FullName))
                     throw new InvalidDataException("중복되거나 허용하지 않는 진단 파일입니다.");
-                var content = Expand(entry, MaximumExpandedBytes - total);
+                var limit = entry.FullName == "report.json"
+                    ? Math.Min(MaximumExpandedBytes - total, MaximumReportBytes)
+                    : MaximumExpandedBytes - total;
+                var content = Expand(entry, limit);
                 total += content.Length;
                 Strict.GetCharCount(content);
                 files.Add(entry.FullName, content);
@@ -80,17 +87,18 @@ namespace SephPlanner.Core.Runtime
             if (!input.CanSeek || input.Length > MaximumArchiveBytes) throw new InvalidDataException("진단 압축 파일 크기가 올바르지 않습니다.");
             using var archive = new ZipArchive(input, ZipArchiveMode.Read, true);
             var entry = archive.GetEntry("report.json") ?? throw new InvalidDataException("진단 설명 파일이 없습니다.");
-            var content = Expand(entry, MaximumExpandedBytes);
+            var content = Expand(entry, MaximumReportBytes);
             Strict.GetCharCount(content);
             return content;
         }
 
-        // 머리글의 길이는 믿지 않는다. 풀면서 센 바이트로 한도를 지킨다.
+        // 머리글의 길이는 믿지 않는다. 음수나 상한 초과는 거절하고, 초기 버퍼도 작은 값으로 묶은 뒤 풀면서 센 바이트로 한도를 지킨다.
         private static byte[] Expand(ZipArchiveEntry entry, long remaining)
         {
-            if (entry.Length > remaining) throw new InvalidDataException("진단 내용이 크기 제한을 넘었습니다.");
+            if (entry.Length < 0 || entry.Length > remaining) throw new InvalidDataException("진단 내용이 크기 제한을 넘었습니다.");
             using var source = entry.Open();
-            using var content = new MemoryStream((int)entry.Length);
+            var initialCapacity = (int)Math.Min(entry.Length, MaximumInitialBufferBytes);
+            using var content = new MemoryStream(initialCapacity);
             var buffer = new byte[8192];
             long total = 0;
             int read;

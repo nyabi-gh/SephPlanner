@@ -27,7 +27,8 @@ namespace SephPlanner.Plugin.Ui
         private float _textWidth;
         private LayoutElement _titleSize;
         private LayoutElement _bodySize;
-        private string _shown = "";
+        private string _shownTitle = "";
+        private string _shownBody = "";
 
         public bool IsAlive => _root != null;
 
@@ -49,7 +50,10 @@ namespace SephPlanner.Plugin.Ui
             _rect.anchorMin = new Vector2(0.5f, 0.5f);
             _rect.anchorMax = new Vector2(0.5f, 0.5f);
             _rect.pivot = new Vector2(0f, 1f);
-            _rect.sizeDelta = new Vector2(b * 22f, 0f);
+            var maxWidth = _canvasRect != null && _canvasRect.rect.width > 0f
+                ? _canvasRect.rect.width * 0.45f
+                : b * 22f;
+            _rect.sizeDelta = new Vector2(Mathf.Min(b * 22f, maxWidth), 0f);
 
             var edge = Mathf.Max(1, Mathf.RoundToInt(b * 0.2f));
             Widgets.Column(_rect, 0f, new RectOffset(edge, edge, edge, edge));
@@ -80,7 +84,6 @@ namespace SephPlanner.Plugin.Ui
         {
             if (!IsAlive) return;
 
-            var key = title + " | " + body;
             if (!_root.activeSelf)
             {
                 _root.SetActive(true);
@@ -90,9 +93,11 @@ namespace SephPlanner.Plugin.Ui
                 _root.transform.SetAsLastSibling();
             }
 
-            if (key != _shown)
+            if (!string.Equals(title, _shownTitle, System.StringComparison.Ordinal) ||
+                !string.Equals(body, _shownBody, System.StringComparison.Ordinal))
             {
-                _shown = key;
+                _shownTitle = title;
+                _shownBody = body;
                 _title.text = title;
                 _body.text = body;
                 Widgets.FitHeight(_title, _titleSize, _textWidth);
@@ -116,7 +121,8 @@ namespace SephPlanner.Plugin.Ui
             if (_root != null) Object.Destroy(_root);
 
             _root = null;
-            _shown = "";
+            _shownTitle = "";
+            _shownBody = "";
         }
 
         /// <summary>
@@ -131,6 +137,13 @@ namespace SephPlanner.Plugin.Ui
 
             var area = _canvasRect.rect;
             var size = _rect.rect.size;
+            var fit = size.y > area.height && size.y > 0f
+                ? Mathf.Max(0.6f, (area.height - _base * 0.5f) / size.y)
+                : 1f;
+            if (!Mathf.Approximately(_rect.localScale.x, fit))
+                _rect.localScale = new Vector3(fit, fit, 1f);
+            size *= fit;
+
             var gap = _base * 0.8f;
 
             var x = local.x + gap;

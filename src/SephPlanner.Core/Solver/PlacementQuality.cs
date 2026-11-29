@@ -12,17 +12,17 @@ namespace SephPlanner.Core.Solver
             double familiarity, double scoreStep)
         {
             // 눈금은 견줄 때가 아니라 만들 때 씌운다 - 견주는 쪽은 CompareTo 라 눈금을 받을 자리가 없다.
-            value = OnScale(value, scoreStep);
+            value = Quantize(OnScale(value, scoreStep));
             RetentionFailures = retentionFailures;
             ActivationFailures = activationFailures;
             HoldFailures = holdFailures;
             ComboMatches = comboMatches;
-            ComboProgress = comboProgress;
+            ComboProgress = Quantize(comboProgress);
             SupportMatches = supportMatches;
             Value = value;
             UnsafeEmpty = unsafeEmpty;
             Waste = waste;
-            Familiarity = familiarity;
+            Familiarity = Quantize(familiarity);
         }
 
         /// <summary>
@@ -71,28 +71,30 @@ namespace SephPlanner.Core.Solver
             if (order != 0) return order;
             order = ComboMatches.CompareTo(other.ComboMatches);
             if (order != 0) return order;
-            order = Compare(ComboProgress, other.ComboProgress);
+            order = ComboProgress.CompareTo(other.ComboProgress);
             if (order != 0) return order;
             order = other.ActivationFailures.CompareTo(ActivationFailures);
             if (order != 0) return order;
-            order = Compare(Value, other.Value);
+            order = Value.CompareTo(other.Value);
             if (order != 0) return order;
             order = other.UnsafeEmpty.CompareTo(UnsafeEmpty);
             if (order != 0) return order;
             order = other.Waste.CompareTo(Waste);
-            return order != 0 ? order : Compare(Familiarity, other.Familiarity);
+            return order != 0 ? order : Familiarity.CompareTo(other.Familiarity);
         }
 
         /// <summary>
-        /// 실수 단계를 같다고 볼 차이. 눈금을 씌우지 않는 <c>ComboProgress</c>·<c>Familiarity</c> 는 이 값으로만
-        /// 끊기므로 비교가 추이적이지 않다. 지금 안전한 것은 <c>Familiarity</c> 의 가장 작은 몫인
-        /// <see cref="PlacementSolver.PlanBonus"/>가 이보다 20배 커서 몫끼리의 차이가 이 안에 들지 않기
-        /// 때문이다. 둘 중 하나를 바꾸면 그 관계부터 본다(<c>PlacementQualityTests</c>).
+        /// 실수 단계를 양자화하는 최소 눈금. 생성 시 이 단위로 반올림해 부동소수 잡음을 없애고,
+        /// <see cref="CompareTo"/> 는 정확한 비교를 써서 IntroSort 의 추이성 계약을 엄격히 지킨다.
         /// </summary>
         internal const double Tolerance = 1e-9;
 
-        private static int Compare(double left, double right) =>
-            left == right ? 0 : Math.Abs(left - right) <= Tolerance ? 0 : left.CompareTo(right);
+        private const double QuantizeLimit = 4.5e6;
+
+        private static double Quantize(double value) =>
+            double.IsNaN(value) || double.IsInfinity(value) || Math.Abs(value) >= QuantizeLimit
+                ? value
+                : Math.Round(value / Tolerance) * Tolerance;
     }
 
     internal readonly struct AssignmentCost : IComparable<AssignmentCost>
@@ -100,6 +102,11 @@ namespace SephPlanner.Core.Solver
         internal readonly double Priority, Value, Safety, Waste, Stability;
         internal AssignmentCost(double priority, double value, double safety = 0, double waste = 0, double stability = 0)
         { Priority = priority; Value = value; Safety = safety; Waste = waste; Stability = stability; }
+
+        internal bool HasNonFinite =>
+            !IsFinite(Priority) || !IsFinite(Value) || !IsFinite(Safety) || !IsFinite(Waste) || !IsFinite(Stability);
+
+        private static bool IsFinite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
 
         public int CompareTo(AssignmentCost other)
         {

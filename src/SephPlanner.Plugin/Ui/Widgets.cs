@@ -120,10 +120,10 @@ namespace SephPlanner.Plugin.Ui
             button.targetGraphic = text;
 
             var colors = button.colors;
-            colors.normalColor = new Color(0.72f, 0.72f, 0.72f);
+            colors.normalColor = new Color(0.90f, 0.90f, 0.90f);
             colors.highlightedColor = Color.white;
             colors.selectedColor = Color.white;
-            colors.pressedColor = new Color(0.55f, 0.55f, 0.55f);
+            colors.pressedColor = new Color(0.72f, 0.72f, 0.72f);
             button.colors = colors;
             button.onClick.AddListener(onClick);
             return text;

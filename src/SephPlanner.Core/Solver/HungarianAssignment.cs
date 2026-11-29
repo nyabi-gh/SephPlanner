@@ -43,6 +43,35 @@ namespace SephPlanner.Core.Solver
             return assignment;
         }
 
+        [ThreadStatic] private static Scratch? _scratch;
+
+        private sealed class Scratch
+        {
+            public AssignmentCost[] RowPotential = Array.Empty<AssignmentCost>();
+            public AssignmentCost[] ColumnPotential = Array.Empty<AssignmentCost>();
+            public int[] ColumnMatch = Array.Empty<int>();
+            public int[] Path = Array.Empty<int>();
+            public AssignmentCost[] Minimum = Array.Empty<AssignmentCost>();
+            public bool[] Used = Array.Empty<bool>();
+
+            public void Ensure(int rows, int columns)
+            {
+                if (RowPotential.Length <= rows) RowPotential = new AssignmentCost[rows + 1];
+                if (ColumnPotential.Length <= columns)
+                {
+                    ColumnPotential = new AssignmentCost[columns + 1];
+                    ColumnMatch = new int[columns + 1];
+                    Path = new int[columns + 1];
+                    Minimum = new AssignmentCost[columns + 1];
+                    Used = new bool[columns + 1];
+                }
+                Array.Clear(RowPotential, 0, rows + 1);
+                Array.Clear(ColumnPotential, 0, columns + 1);
+                Array.Clear(ColumnMatch, 0, columns + 1);
+                Array.Clear(Path, 0, columns + 1);
+            }
+        }
+
         /// <summary>
         /// <paramref name="cost"/> 의 왼쪽 위 <paramref name="rows"/> × <paramref name="columns"/> 만 읽는다.
         /// 배정마다 행렬을 새로 짓지 않고 큰 것 하나를 돌려 쓰기 위해서다.
@@ -51,18 +80,20 @@ namespace SephPlanner.Core.Solver
         {
             if (rows > columns) throw new ArgumentException("행 수가 열 수보다 많습니다.", nameof(cost));
 
-            var rowPotential = new AssignmentCost[rows + 1];
-            var columnPotential = new AssignmentCost[columns + 1];
-            var columnMatch = new int[columns + 1];
-            var path = new int[columns + 1];
-            var minimum = new AssignmentCost[columns + 1];
-            var used = new bool[columns + 1];
+            var scratch = _scratch ??= new Scratch();
+            scratch.Ensure(rows, columns);
+            var rowPotential = scratch.RowPotential;
+            var columnPotential = scratch.ColumnPotential;
+            var columnMatch = scratch.ColumnMatch;
+            var path = scratch.Path;
+            var minimum = scratch.Minimum;
+            var used = scratch.Used;
 
             for (var row = 1; row <= rows; row++)
             {
                 columnMatch[0] = row;
                 var current = 0;
-                Array.Clear(used, 0, used.Length);
+                Array.Clear(used, 0, columns + 1);
                 for (var i = 0; i <= columns; i++) minimum[i] = Infinity;
 
                 do
@@ -76,8 +107,11 @@ namespace SephPlanner.Core.Solver
                     {
                         if (used[column]) continue;
 
-                        var reduced = cost[matchedRow - 1, column - 1]
+                        var entry = cost[matchedRow - 1, column - 1];
+                        if (entry.HasNonFinite) throw new InvalidOperationException("배정 비용에 유한하지 않은 값이 포함되어 계산을 계속할 수 없습니다.");
+                        var reduced = entry
                                       - rowPotential[matchedRow] - columnPotential[column];
+                        if (reduced.HasNonFinite) throw new InvalidOperationException("배정 비용에 유한하지 않은 값이 포함되어 계산을 계속할 수 없습니다.");
                         if (reduced.CompareTo(minimum[column]) < 0)
                         {
                             minimum[column] = reduced;
@@ -89,6 +123,9 @@ namespace SephPlanner.Core.Solver
                             next = column;
                         }
                     }
+
+                    if (next == 0)
+                        throw new InvalidOperationException("배정 경로를 찾을 수 없습니다. 비용 행렬에 유한하지 않은 값이 있는지 확인하세요.");
 
                     for (var column = 0; column <= columns; column++)
                     {

@@ -251,15 +251,26 @@ namespace SephPlanner.Plugin.Ui
         ///
         /// 멀티에서는 <c>GameTimeManager.Pause</c>가 스스로 아무것도 하지 않는다.
         /// </summary>
+        private static int _activePauses;
+
         public override void OnOpened()
         {
             base.OnOpened();
 
+            if (_paused || GameTimeManager.Instance == null) return;
+            if (_activePauses > 0)
+            {
+                _paused = true;
+                _activePauses++;
+                return;
+            }
+
             // 이미 멈춰 있으면(일시정지 창이나 튜토리얼 팝업 위에서 열렸으면) 건드리지 않는다.
             // 우리가 닫으면서 남의 정지를 풀어 버리면 안 된다.
-            if (GameTimeManager.Instance == null || Time.timeScale <= 0f) return;
+            if (Time.timeScale <= 0f) return;
 
             _paused = true;
+            _activePauses = 1;
             GameTimeManager.Instance.Pause();
         }
 
@@ -301,7 +312,8 @@ namespace SephPlanner.Plugin.Ui
             if (!_paused) return;
 
             _paused = false;
-            if (GameTimeManager.Instance != null) GameTimeManager.Instance.ResetTimeScaleTo1();
+            _activePauses = Mathf.Max(0, _activePauses - 1);
+            if (_activePauses == 0 && GameTimeManager.Instance != null) GameTimeManager.Instance.ResetTimeScaleTo1();
         }
     }
 }

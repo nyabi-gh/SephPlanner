@@ -20,6 +20,8 @@ public sealed class DiagnosticServerOptions
     public int UploadsPerMinute { get; set; } = 10;
     public int ConcurrentUploads { get; set; } = 2;
     public int TotalConcurrentUploads { get; set; } = 8;
+    public int AdminRequestsPerMinute { get; set; } = 60;
+    public int ConcurrentAdminRequests { get; set; } = 4;
     public int UploadTimeoutSeconds { get; set; } = 60;
     // 이보다 느리면 유예 뒤에 끊는다. 추정값이다 - 초당 4KB 로는 1MB 를 보내는 데 4분이 걸려, 그런 회선은 이미
     // 업로드 시간 제한에 걸린다. 유예는 Kestrel 의 1초 점검 주기보다 길어야 한다.
@@ -31,6 +33,7 @@ public sealed class DiagnosticServerOptions
         if (!Path.IsPathFullyQualified(StorageDirectory) || !Path.IsPathFullyQualified(AdminTokenFile) ||
             MaximumStorageBytes <= 0 || MaximumReports <= 0 || MaximumReportsPerSource <= 0 || MaximumStorageBytesPerSource <= 0 ||
             RetentionDays is < 1 or > 14 || UploadsPerMinute <= 0 || ConcurrentUploads <= 0 || TotalConcurrentUploads <= 0 ||
+            AdminRequestsPerMinute <= 0 || ConcurrentAdminRequests <= 0 ||
             UploadTimeoutSeconds <= 0 || MinimumUploadBytesPerSecond <= 0 || MinimumUploadRateGraceSeconds < 2 ||
             TrustedProxies.Length == 0 ||
             TrustedProxies.Any(value => !System.Net.IPAddress.TryParse(value, out _)))
