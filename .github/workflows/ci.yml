@@ -25,6 +25,8 @@ jobs:
         with:
           dotnet-version: 10.0.400
           cache: true
+          # 잠금 파일은 프로젝트마다 있고 저장소 루트에는 없다.
+          cache-dependency-path: "**/packages.lock.json"
       - name: Check version alignment
         shell: pwsh
         run: |
