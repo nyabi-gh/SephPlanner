@@ -67,6 +67,21 @@ public sealed class SecurityAndQualityRegressionTests
         Assert.Equal(1, doc.RootElement.GetProperty("next").GetInt32());
     }
 
+    [Theory]
+    [InlineData("secret=abc\"def")]
+    [InlineData("password: abc\\\"x\\")]
+    [InlineData("GET /x?token=abc\"def")]
+    public void DiagnosticTextRedactJsonKeepsEscapedQuotesInsideTheString(string note)
+    {
+        var raw = Newtonsoft.Json.JsonConvert.SerializeObject(new { note, next = 1 });
+        var redacted = new DiagnosticText().RedactJson(raw);
+
+        using var doc = JsonDocument.Parse(redacted);
+        Assert.Contains("<가림>", doc.RootElement.GetProperty("note").GetString());
+        Assert.DoesNotContain("abc", doc.RootElement.GetProperty("note").GetString());
+        Assert.Equal(1, doc.RootElement.GetProperty("next").GetInt32());
+    }
+
     [Fact]
     public void DiagnosticCaptureRedactsSnapshotReplayAndExtensions()
     {

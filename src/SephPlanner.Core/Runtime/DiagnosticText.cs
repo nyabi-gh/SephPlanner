@@ -26,9 +26,10 @@ namespace SephPlanner.Core.Runtime
         private static readonly Regex Credentials = new Regex(
             @"(?im)(authorization[ \t]*[:=][ \t]*|(?:access[_-]?token|api[_-]?key|password|secret)[ \t]*[:=][ \t]*)[^\r\n]+|(?i)([?&]token=)[^&\s\r\n#]+",
             RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
-        // JSON 본문 안에서는 닫는 큰따옴표를 넘기지 않아 구문이 깨지지 않게 한다.
+        // JSON 본문 안에서는 닫는 큰따옴표를 넘기지 않아 구문이 깨지지 않게 한다. 역슬래시 이스케이프는 두 글자를 한 덩이로
+        // 먹는다 - 따로 먹으면 \" 의 역슬래시만 지워져 이스케이프된 따옴표가 문자열을 닫아 버린다.
         private static readonly Regex JsonCredentials = new Regex(
-            @"(?im)(authorization[ \t]*[:=][ \t]*|(?:access[_-]?token|api[_-]?key|password|secret)[ \t]*[:=][ \t]*)[^""\r\n]+|(?i)([?&]token=)[^&\s""\r\n#]+",
+            @"(?im)(authorization[ \t]*[:=][ \t]*|(?:access[_-]?token|api[_-]?key|password|secret)[ \t]*[:=][ \t]*)(?:[^""\\\r\n]|\\.)+|(?i)([?&]token=)(?:[^&\s""\\#]|\\.)+",
             RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
         // 게임이 경고·오류 줄에 남기는 것 중 남을 가리킬 수 있는 것들이다(1.0.33·1.1.1 디컴파일).
