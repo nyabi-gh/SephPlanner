@@ -132,6 +132,7 @@ namespace SephPlanner.Plugin
             GameBinding.LogTo(Log.Warning);
             _harmony = new Harmony(PluginIdentity.Guid);
             TabletRotationTooltipGuard.Install(_harmony, Log.Warning);
+            MovePauseGuard.Install(_harmony, Log.Warning);
             CatalogSource.Install(_harmony, Log.Warning);
             FixedEffectLayer.Log = Log.Info;
             HorayModAPI.OnStartSessionClientside += StartSession;
@@ -1528,7 +1529,7 @@ namespace SephPlanner.Plugin
         {
             if (!_hud.IsAlive) return;
 
-            _moving = !_moving;
+            SetMoving(!_moving);
             if (_moving)
             {
                 _moveSavedMargin = _hud.Margin;
@@ -1549,10 +1550,16 @@ namespace SephPlanner.Plugin
             Log.Info($"이동 모드 끝 - 커서 {Cursor()} 여백 {margin}");
         }
 
+        private void SetMoving(bool moving)
+        {
+            _moving = moving;
+            MovePauseGuard.SetMoving(moving);
+        }
+
         private void CancelMove(bool silent)
         {
             if (!_moving) return;
-            _moving = false;
+            SetMoving(false);
             _hud.SetMargin(_moveSavedMargin);
             if (!silent) Report(Tr("이동을 취소했습니다."));
             Log.Info($"이동 모드 취소 - 여백 {_moveSavedMargin}");
@@ -1582,6 +1589,7 @@ namespace SephPlanner.Plugin
             SafeCleanup(() => HorayModAPI.OnStartSessionClientside -= StartSession);
             SafeCleanup(() => HorayModAPI.OnAllDatabasesReady -= DatabasesReady);
             SafeCleanup(Unpatch);
+            MovePauseGuard.SetMoving(false);
             SafeCleanup(() =>
             {
                 if (_moving && _settings != null && _hud.IsAlive)
