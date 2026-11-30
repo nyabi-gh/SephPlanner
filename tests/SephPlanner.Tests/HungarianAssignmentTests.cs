@@ -103,7 +103,7 @@ public class HungarianAssignmentTests
     }
 
     [Fact]
-    public void HungarianAssignmentRejectsNaNAndInfinityInsteadOfLoopingForever()
+    public void HungarianAssignmentRejectsNaNAndInfinityInsteadOfAnsweringWithThem()
     {
         var nan = new double[,] { { double.NaN, 1.0 }, { 2.0, 3.0 } };
         Assert.Throws<InvalidOperationException>(() => HungarianAssignment.Solve(nan, out _));

@@ -79,8 +79,9 @@ public class PlacementQualityTests
         comboMatches: (int)tier[3], comboProgress: tier[4], supportMatches: (int)tier[2], value: tier[6],
         unsafeEmpty: (int)tier[7], waste: (int)tier[8], familiarity: tier[9], scoreStep: Step);
 
+    /// <summary>양자화는 눈금 수가 정밀도를 넘는 큰 값을 건너뛴다. 넘겨 반올림하면 극값이 무한이 된다.</summary>
     [Fact]
-    public void PlacementQualityHandlesExtremeDoublesWithoutOverflow()
+    public void PlacementQualityKeepsExtremeValuesFiniteAndOrdered()
     {
         var low = new PlacementQuality(0, 0, 0, 0, double.MinValue, 0, 0, 0, 0, 0, 0);
         var mid = new PlacementQuality(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
@@ -91,6 +92,8 @@ public class PlacementQualityTests
         Assert.True(low.CompareTo(high) < 0);
         Assert.True(high.CompareTo(low) > 0);
         Assert.Equal(0, high.CompareTo(high));
+        Assert.Equal(double.MaxValue, high.ComboProgress);
+        Assert.Equal(double.MinValue, low.ComboProgress);
     }
 
     [Fact]
