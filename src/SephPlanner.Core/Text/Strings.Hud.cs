@@ -141,7 +141,8 @@ namespace SephPlanner.Core.Text
             new Entry("합성기에서 떨어져 있어 아직 계산하지 않았습니다. 가까이 가면 계산합니다.", "Too far from the combiner to calculate yet. Move closer.", "合成機から離れているため、まだ計算していません。近づくと計算します。", "离组合器太远，尚未计算。靠近后会计算。", "離組合器太遠，尚未計算。靠近後會計算。"),
             new Entry("현재 석판에서 추천할 수 있는 조합을 찾지 못했습니다.", "No pair to suggest from your current tablets.", "今の石版ではおすすめできる組み合わせが見つかりません。", "当前石板中没有可推荐的组合。", "目前石板中沒有可推薦的組合。"),
 
-            new Entry("SephPlanner 빌드", "SephPlanner Build", "SephPlanner ビルド", "SephPlanner 构筑", "SephPlanner 構築"),
+            new Entry("세피 플래너", "SephPlanner", "SephPlanner", "SephPlanner", "SephPlanner"),
+            new Entry("세피 플래너 빌드", "SephPlanner Build", "SephPlanner ビルド", "SephPlanner 构筑", "SephPlanner 構築"),
             new Entry("코드 해제", "Clear", "コード解除", "清除代码", "清除代碼"),
             new Entry("빌드 지정 초기화", "Reset build", "ビルド指定リセット", "重置构筑设置", "重設構築設定"),
             new Entry("콤보 우선", "Combos", "コンボ優先", "连招优先", "連招優先"),

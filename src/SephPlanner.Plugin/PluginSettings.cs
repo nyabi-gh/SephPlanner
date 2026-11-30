@@ -186,7 +186,7 @@ namespace SephPlanner.Plugin
 
             PadWindow = config.Bind(
                 "NativePanel", "PadOpensWindow", true,
-                "게임패드의 View(뒤로) 버튼으로 SephPlanner 창을 엽니다. 가방·상자 같은 게임 창이 " +
+                "게임패드의 View(뒤로) 버튼으로 세피 플래너 창을 엽니다. 가방·상자 같은 게임 창이 " +
                 "떠 있고 지도가 닫혀 있는 동안에만 듣습니다.");
 
             // 0.4.8~0.5.0 은 기본이 꺼짐이라 설정 파일에 false 가 저장돼 있고, 켜려면 키보드로 F3 을 열어야 해서

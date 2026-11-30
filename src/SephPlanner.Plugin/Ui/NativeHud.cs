@@ -431,7 +431,7 @@ namespace SephPlanner.Plugin.Ui
             // 안내문이 계획 화면을 덮었다. 다음에 계획을 그릴 때는 처음부터 다시 그려야 한다.
             _hasDrawn = false;
 
-            _score.text = "SephPlanner";
+            _score.text = Tr("세피 플래너");
             _gain.text = "";
             _hint.text = "";
             _nextMove.text = "";

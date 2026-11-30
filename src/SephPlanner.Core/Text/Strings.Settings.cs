@@ -64,7 +64,7 @@ namespace SephPlanner.Core.Text
             new Entry("왼Shift", "LShift", "左Shift", "左Shift", "左Shift"),
             new Entry("오른Shift", "RShift", "右Shift", "右Shift", "右Shift"),
 
-            new Entry("SephPlanner 설정", "SephPlanner Settings", "SephPlanner 設定", "SephPlanner 设置", "SephPlanner 設定"),
+            new Entry("세피 플래너 설정", "SephPlanner Settings", "SephPlanner 設定", "SephPlanner 设置", "SephPlanner 設定"),
             new Entry("일반 설정", "General", "一般設定", "常规设置", "一般設定"),
             new Entry("단축키", "Shortcuts", "ショートカット", "快捷键", "快速鍵"),
             new Entry("바로 실행", "Quick actions", "クイック実行", "快速执行", "快速執行"),
@@ -105,7 +105,7 @@ namespace SephPlanner.Core.Text
                 "點擊按鍵名稱進行設定。! 表示可能衝突或未設定。不檢查其他模組的按鍵。"),
 
             new Entry("진단 서버 전송 동의", "Consent to Send Diagnostics", "診断のサーバー送信への同意", "诊断发送同意", "診斷傳送同意"),
-            new Entry("SephPlanner 오류가 발생하면 진단 자료를 자동으로 보낼까요?",
+            new Entry("세피 플래너 오류가 발생하면 진단 자료를 자동으로 보낼까요?",
                 "Automatically send diagnostic data when SephPlanner hits an error?",
                 "SephPlannerでエラーが発生したとき、診断データを自動で送信しますか？",
                 "SephPlanner 出错时，是否自动发送诊断数据？",
@@ -135,7 +135,7 @@ namespace SephPlanner.Core.Text
                 "診断を開発者が運営する非公開の診断サーバーへ送信しますか？",
                 "是否将诊断发送到开发者运营的非公开诊断服务器？",
                 "是否將診斷傳送到開發者營運的非公開診斷伺服器？"),
-            new Entry("게임·플러그인 버전, 현재 가방과 빌드 설정, 마지막 게시 계획의 재현 자료, SephPlanner의 최근 로그, 게임 로그의 경고·오류 줄을 보냅니다. 재현 자료에는 게임에서 읽은 아이템·석판 카탈로그가 포함됩니다. 사용자 경로·로비 비밀번호·스팀 번호 등은 전송용 복사본에서 가립니다.",
+            new Entry("게임·플러그인 버전, 현재 가방과 빌드 설정, 마지막 게시 계획의 재현 자료, 세피 플래너의 최근 로그, 게임 로그의 경고·오류 줄을 보냅니다. 재현 자료에는 게임에서 읽은 아이템·석판 카탈로그가 포함됩니다. 사용자 경로·로비 비밀번호·스팀 번호 등은 전송용 복사본에서 가립니다.",
                 "It sends the game and plugin versions, your current inventory and build settings, reproduction data for the plan last shown, SephPlanner's recent logs, and warning and error lines from the game log. The reproduction data includes the item and tablet catalog read from the game. User paths, lobby passwords, Steam IDs and similar are masked in the copy that is sent.",
                 "ゲーム・プラグインのバージョン、現在のバッグとビルド設定、最後に表示したプランの再現データ、SephPlannerの最近のログ、ゲームログの警告・エラー行を送信します。再現データにはゲームから読み取ったアイテム・石版カタログが含まれます。ユーザーパス・ロビーのパスワード・Steam IDなどは送信用のコピーで伏せます。",
                 "将发送游戏和插件版本、当前背包和构筑设置、上次显示的方案的复现数据、SephPlanner 的最近日志以及游戏日志中的警告和错误行。复现数据包含从游戏读取的物品和石板目录。用户路径、大厅密码、Steam ID 等会在发送用的副本中隐去。",

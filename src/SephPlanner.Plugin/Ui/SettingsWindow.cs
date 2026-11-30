@@ -95,7 +95,7 @@ namespace SephPlanner.Plugin.Ui
             _actions = actions;
         }
 
-        protected override string Title => Tr("SephPlanner 설정");
+        protected override string Title => Tr("세피 플래너 설정");
         protected override float WidthRatio => 44f;
 
         /// <summary>

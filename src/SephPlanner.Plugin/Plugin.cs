@@ -1285,7 +1285,7 @@ namespace SephPlanner.Plugin
             // 하나만 적는다 - 그 창 안에 나머지가 전부 있다.
             if (pad)
             {
-                _guide = Tr("가방·상자 창을 열고 View(뒤로) 버튼으로 SephPlanner 창");
+                _guide = Tr("가방·상자 창을 열고 View(뒤로) 버튼으로 세피 플래너 창");
                 return _guide;
             }
 

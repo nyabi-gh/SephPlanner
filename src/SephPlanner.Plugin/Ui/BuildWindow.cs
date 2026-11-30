@@ -86,7 +86,7 @@ namespace SephPlanner.Plugin.Ui
             _source = source;
         }
 
-        protected override string Title => Tr("SephPlanner 빌드");
+        protected override string Title => Tr("세피 플래너 빌드");
         protected override float WidthRatio => 40.5f;
         protected override GameObject DefaultFocus =>
             _presetButton != null ? _presetButton.gameObject : null;

@@ -180,7 +180,7 @@ namespace SephPlanner.Plugin
                 _settings.SetAutomaticDiagnosticConsent(allowed);
                 _window.Refresh();
                 ReportDiagnostic(allowed
-                    ? Tr("이후 SephPlanner 오류 진단을 자동 전송합니다. F3에서 철회할 수 있습니다.")
+                    ? Tr("이후 세피 플래너 오류 진단을 자동 전송합니다. F3에서 철회할 수 있습니다.")
                     : Tr("오류 진단을 자동 전송하지 않습니다. F10 수동 진단은 계속 사용할 수 있습니다."));
             }
             catch (Exception ex)
