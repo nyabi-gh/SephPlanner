@@ -219,11 +219,15 @@ dotnet run --project src/SephPlanner.DataTool -c Release -- --help
 5. **배포된 DLL 도 새 어셈블리에 대 본다.** 소스가 빌드된다고 깔린 판이 도는 것은 아니다 - 선택 인자 추가나 필드↔속성
    변경은 소스로는 빌드되지만 옛 DLL 은 런타임에 `MissingMethodException` 을 낸다.
    - 마지막으로 올린 `SephPlanner.Plugin.dll` 이 참조하는 게임 타입·멤버를 Mono.Cecil 로 새 `Managed` 에서 `Resolve()` 해
-     깨진 것을 고른다(1.1.0 때 이렇게 했다).
+     깨진 것을 고른다(1.1.0 때 이렇게 했다). 알려진 거짓 양성은 `HarmonyLib.Harmony::Patch` 의 인자 여섯과 다차원 배열의
+     `Get`·`Set`·`Address`·`.ctor` 다.
    - 플러그인은 게임의 Lib.Harmony 2.4.3 으로 짓는다. 다른 모드 때문에 BepInEx 가 깔린 게임에서는 BepInEx 의 HarmonyX 가 대신
      실리므로(2026-11-02 `Player.log` 의 `동봉 Harmony 2.9.0.0`) 두 Harmony 에 다 있는 멤버만 쓴다([게임 내부
      조사](RESEARCH.md)의 "공식 모드 API").
-   - `GameBinding`·진단·Harmony 대상처럼 문자열로 잡는 멤버는 이 검사에 안 걸리므로 디컴파일에서 이름을 따로 찾는다.
+   - `GameBinding`·진단·Harmony 대상처럼 문자열로 잡는 멤버는 이 검사에 안 걸리므로 디컴파일에서 이름을 따로 찾는다. 자리는
+     `GameBinding`(리플렉션), Harmony 대상(`TabletRotationTooltipGuard`·`CatalogSource`·`MovePauseGuard`·`Plugin`),
+     `GameReader`·`EffectStateDiagnostics` 의 `GetCustomStatUnsafe("…")` 능력치 열쇠, Core 의 행동 이름 문자열(`ComboCounting`·`Compass`·`ScalesPosition`
+     등), `CharmCriteria` 의 `CharmActivateCriteria_` 접두다. 뒤의 셋은 이름이 바뀌어도 로그 없이 0 이나 빠진 규칙이 되므로 먼저 본다.
 
 ## 화면 설계
 
