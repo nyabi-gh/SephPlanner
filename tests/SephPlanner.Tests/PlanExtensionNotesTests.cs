@@ -47,7 +47,14 @@ public class PlanExtensionNotesTests
     }
 
     private static PlanNotes Notes(ExtensionRegistry registry, List<string>? warnings = null, ExtensionNoteContext? context = null) =>
-        registry.Notes(new GameSnapshot(), context ?? ExtensionNoteContext.None, message => warnings?.Add(message));
+        registry.Notes(Offering(1, 2, 7, 1095), context ?? ExtensionNoteContext.None, message => warnings?.Add(message));
+
+    private static GameSnapshot Offering(params int[] definitionIds)
+    {
+        var snapshot = new GameSnapshot();
+        foreach (var id in definitionIds) snapshot.Offers.Add(new OfferedItem { DefinitionId = id });
+        return snapshot;
+    }
 
     private static ExtensionNotes Lines(params string[] lines) => new() { Lines = lines.ToList() };
 
@@ -92,6 +99,26 @@ public class PlanExtensionNotesTests
         Assert.Equal("만렙 DPS +38%", notes.Candidate(1)!.Description);
         Assert.Null(notes.Candidate(2));
         Assert.Null(notes.Candidate(0));
+    }
+
+    [Fact]
+    public void OnlyTagsForTheOfferedCandidatesAreKept()
+    {
+        var registry = new ExtensionRegistry();
+        registry.Register(new Extension("tiers")
+        {
+            MakeNotes = _ => new ExtensionNotes
+            {
+                Candidates = Enumerable.Range(1000, 300).ToDictionary(id => id, id => new CandidateNote { Tag = "티어 " + id }),
+            },
+        });
+
+        var notes = registry.Notes(Offering(1250, 1299, 5000), ExtensionNoteContext.None, _ => { });
+
+        Assert.Equal("티어 1250", notes.Candidate(1250)!.Tag);
+        Assert.Equal("티어 1299", notes.Candidate(1299)!.Tag);
+        Assert.Null(notes.Candidate(1000));
+        Assert.Equal(2, Assert.Single(registry.Stamps()).Notes!.Candidates.Count);
     }
 
     [Fact]

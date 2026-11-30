@@ -46,7 +46,7 @@ namespace SephPlanner.Core.Extensions
         /// <summary>후보 목록 바로 위 줄. 최대 <see cref="ExtensionRegistry.MaxLines"/>줄, 한 줄씩 넘치면 자른다.</summary>
         public List<string> Lines { get; set; } = new List<string>();
 
-        /// <summary>아티팩트 정의 번호(<c>OfferCandidate.DefinitionId</c>)별 후보 꼬리표.</summary>
+        /// <summary>아티팩트 정의 번호(<c>OfferCandidate.DefinitionId</c>)별 후보 꼬리표. 그 스냅샷의 <c>Offers</c> 에 없는 번호는 버린다.</summary>
         public Dictionary<int, CandidateNote> Candidates { get; set; } = new Dictionary<int, CandidateNote>();
     }
 

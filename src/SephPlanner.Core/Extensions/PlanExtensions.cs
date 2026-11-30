@@ -60,7 +60,6 @@ namespace SephPlanner.Core.Extensions
         public const int MaxTagLength = 12;
         public const int MaxLineLength = 120;
         public const int MaxDescriptionLength = 400;
-        public const int MaxCandidates = 64;
 
         private sealed class Slot
         {
@@ -142,7 +141,7 @@ namespace SephPlanner.Core.Extensions
                 {
                     try
                     {
-                        notes = Validate(source.Notes(snapshot.Copy(), context));
+                        notes = Validate(source.Notes(snapshot.Copy(), context), snapshot);
                     }
                     catch (Exception ex)
                     {
@@ -287,10 +286,14 @@ namespace SephPlanner.Core.Extensions
         /// <summary>
         /// 받은 글자를 HUD 에 그릴 수 있는 모양으로 다듬는다. 확장이 나중에 고쳐도 번지지 않게 복사한다.
         /// 아무것도 남지 않으면 <c>null</c>.
+        /// 꼬리표는 이 스냅샷에 뜬 후보 것만 남긴다. 티어표류 확장은 아는 아티팩트 전부에 꼬리표를 주는데, HUD 가 그리는 것은
+        /// 뜬 후보뿐이고 진단에 남길 것도 그것뿐이다.
         /// </summary>
-        private static ExtensionNotes? Validate(ExtensionNotes? notes)
+        private static ExtensionNotes? Validate(ExtensionNotes? notes, GameSnapshot snapshot)
         {
             if (notes == null) return null;
+            var offered = new HashSet<int>();
+            foreach (var offer in snapshot.Offers) offered.Add(offer.DefinitionId);
 
             var result = new ExtensionNotes();
             foreach (var line in notes.Lines ?? new List<string>())
@@ -301,8 +304,7 @@ namespace SephPlanner.Core.Extensions
             }
             foreach (var pair in notes.Candidates ?? new Dictionary<int, CandidateNote>())
             {
-                if (result.Candidates.Count >= MaxCandidates) break;
-                if (pair.Key <= 0 || pair.Value == null) continue;
+                if (!offered.Contains(pair.Key) || pair.Value == null) continue;
                 var tag = TruncateWithEllipsis(OneLine(pair.Value.Tag), MaxTagLength);
                 var description = TruncateWithEllipsis((pair.Value.Description ?? "").Trim(), MaxDescriptionLength);
                 if (tag.Length == 0 && description.Length == 0) continue;

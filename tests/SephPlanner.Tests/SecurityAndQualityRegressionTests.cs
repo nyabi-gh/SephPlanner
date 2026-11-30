@@ -272,6 +272,7 @@ public sealed class SecurityAndQualityRegressionTests
 
         var snapshot = new GameSnapshot { Inventory = new InventoryState { Width = 4, Height = 4, Storage = 16 } };
         snapshot.Inventory.Items.Add(new PlacedItem { DefinitionId = 1, InstanceId = 1 });
+        snapshot.Offers.Add(new OfferedItem { DefinitionId = 1 });
 
         registry.Overlay(snapshot, CharmValueBook.Empty, _ => { });
         Assert.Single(snapshot.Inventory.Items);
