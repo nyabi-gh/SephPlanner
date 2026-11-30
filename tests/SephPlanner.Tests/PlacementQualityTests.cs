@@ -121,4 +121,42 @@ public class PlacementQualityTests
             }
         }
     }
+
+    /// <summary>
+    /// 정렬이 흔들리지 않으려면 비교가 엄격한 약순서여야 한다. 허용 오차 언저리의 값, 눈금 배수, 계획 덤을 섞어 칸마다
+    /// 견주고 반대칭과 추이성을 모두 본다. 정수 단계는 거의 고정해, 실수 단계끼리 견주는 일이 잦게 한다.
+    /// </summary>
+    [Fact]
+    public void CompareToIsAStrictWeakOrderOnMixedValues()
+    {
+        var random = new Random(3);
+        var tolerance = PlacementQuality.Tolerance;
+        double Near() => random.Next(6) switch
+        {
+            > 3 => random.Next(3) * tolerance,
+            0 => random.Next(3) + (random.Next(7) - 3) * tolerance * 0.5 + (random.NextDouble() - 0.5) * 1e-13,
+            1 => random.Next(3) * 0.05 + random.Next(-2, 3) * tolerance * 0.3,
+            2 => random.Next(3) + random.Next(3) * PlacementSolver.PlanBonus,
+            _ => random.Next(-2, 3),
+        };
+        foreach (var step in new[] { 0.0, 0.05, 0.0319 })
+        {
+            var items = Enumerable.Range(0, 60).Select(_ => new PlacementQuality(
+                0, 0, 0, 0, Near(), 0, Near(), random.Next(2), 0, Near(), step)).ToList();
+            foreach (var a in items)
+                foreach (var b in items)
+                {
+                    var ab = a.CompareTo(b);
+                    Assert.Equal(Math.Sign(ab), -Math.Sign(b.CompareTo(a)));
+                    foreach (var c in items)
+                    {
+                        var bc = b.CompareTo(c);
+                        var ac = a.CompareTo(c);
+                        if (ab == 0 && bc == 0) Assert.Equal(0, ac);
+                        if (ab > 0 && bc >= 0) Assert.True(ac > 0);
+                        if (ab < 0 && bc <= 0) Assert.True(ac < 0);
+                    }
+                }
+        }
+    }
 }

@@ -246,7 +246,7 @@ namespace SephPlanner.Core.Solver
         /// 서로 기대지 않는 채점 여럿. 고사양 모드면 스레드로 나누되 결과는 순서대로 담는다 - 고르는 쪽이
         /// 한 스레드에서 같은 순서로 견주므로 동점에서도 답이 같다.
         /// </summary>
-        private static Arrangement[] EvaluateAll(int count, SolverOptions options, Func<int, Arrangement> evaluate)
+        internal static Arrangement[] EvaluateAll(int count, SolverOptions options, Func<int, Arrangement> evaluate)
         {
             var results = new Arrangement[count];
             var threads = Math.Min(options.Parallelism, count);

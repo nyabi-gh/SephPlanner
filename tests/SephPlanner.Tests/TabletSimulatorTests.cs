@@ -150,4 +150,58 @@ public class TabletSimulatorTests
                 Assert.Equal(expected.EffectiveLevel(cell, 2), actual.EffectiveLevel(cell, 2));
             }
     }
+
+    /// <summary>
+    /// 고정 석판을 따로 받는 <c>RunInto</c> 는 두 목록을 이어 붙여 돌린 것과 칸마다 같아야 한다. 어림이 이 길로 고정 석판 판을
+    /// 채점한다. 결과 버퍼는 크기가 다른 판으로 한 번 더럽힌 뒤 다시 쓴다.
+    /// </summary>
+    [Fact]
+    public void RunIntoWithFixedTabletsMatchesTheConcatenatedList()
+    {
+        var conditions = new[] { "", "RIGHT CHARM", "LEFT ITEM", "O CHARM", "UP ITEM\nDOWN CHARM", "O PLACED", "IDX 3 PLACED\nUP CHARM" };
+        var effects = new[] { "RIGHT 1", "O 1", "LEFT 2\nRIGHT 1", "UP -1", "O DISABLE", "O IGNORE", "RIGHT MUL 2", "UP 1\nDOWN 1" };
+        var random = new Random(5);
+        for (var round = 0; round < 2000; round++)
+        {
+            var width = 2 + random.Next(5);
+            var height = 2 + random.Next(5);
+            var grid = new GridSpec(width, height, width * height - random.Next(Math.Min(3, width)));
+            TabletPlacement Make() => new()
+            {
+                Definition = new TabletDefinition { Query = effects[random.Next(effects.Length)], ConditionQuery = conditions[random.Next(conditions.Length)] },
+                Position = new GridPos(random.Next(width), random.Next(height)),
+                Rotation = random.Next(4),
+            };
+            var layout = Enumerable.Range(0, random.Next(5)).Select(_ => Make()).ToList();
+            var fixedTablets = Enumerable.Range(0, random.Next(4)).Select(_ => Make()).ToList();
+            var occupancy = new GridOccupancy();
+            for (var y = 0; y < height; y++)
+                for (var x = 0; x < width; x++)
+                    if (random.Next(3) > 0)
+                    {
+                        var charm = random.Next(2) == 0;
+                        occupancy.AddItem(new GridPos(x, y), charm, charm && random.Next(2) == 0);
+                    }
+            var fixedEffects = random.Next(2) == 0 ? null : new List<FixedEffectCell>
+            {
+                new() { Position = new GridPos(random.Next(width), random.Next(height)), Level = random.Next(-2, 3), Multiply = random.Next(3) },
+            };
+
+            var expected = TabletSimulator.Run(layout.Concat(fixedTablets).ToList(), occupancy, grid, fixedEffects);
+            var actual = new SimulationResult(grid, random.Next(3));
+            TabletSimulator.RunInto(fixedTablets, layout, occupancy, actual);
+            TabletSimulator.RunInto(layout, fixedTablets, occupancy, actual, fixedEffects);
+
+            Assert.Equal(expected.Applied, actual.Applied);
+            for (var y = -1; y <= height; y++)
+                for (var x = -1; x <= width; x++)
+                {
+                    var cell = new GridPos(x, y);
+                    Assert.Equal(expected.LevelAt(cell), actual.LevelAt(cell));
+                    Assert.Equal(expected.DisableAt(cell), actual.DisableAt(cell));
+                    Assert.Equal(expected.IgnoreCriteriaAt(cell), actual.IgnoreCriteriaAt(cell));
+                    Assert.Equal(expected.MultiplierAt(cell), actual.MultiplierAt(cell));
+                }
+        }
+    }
 }

@@ -135,4 +135,49 @@ public class HungarianAssignmentTests
             Assert.Equal(assignment.Length, assignment.Distinct().Count());
         }
     }
+
+    /// <summary>
+    /// 배정기는 스레드마다 버퍼를 하나 두고 돌려 쓴다. 크기가 오르내리며 잇달아 풀어도, 작업자 스레드가 나눠 풀어도,
+    /// 예외로 끊긴 뒤에도 새 스레드에서 처음 푼 답과 같아야 한다.
+    /// </summary>
+    [Fact]
+    public void ReusingTheThreadBufferGivesTheSameAnswersAsAFreshThread()
+    {
+        var random = new Random(11);
+        var cases = new List<(AssignmentCost[,] Cost, int Rows, int Columns)>();
+        for (var i = 0; i < 600; i++)
+        {
+            var rows = 1 + random.Next(i % 7 == 0 ? 40 : 9);
+            var columns = rows + random.Next(i % 5 == 0 ? 30 : 6);
+            var pad = random.Next(3);
+            var cost = new AssignmentCost[rows + pad, columns + pad];
+            for (var row = 0; row < rows + pad; row++)
+                for (var column = 0; column < columns + pad; column++)
+                    cost[row, column] = new AssignmentCost(random.Next(3) == 0 ? -random.Next(3) * 100 : 0, -random.Next(0, 40) * 0.25,
+                        random.Next(-1, 1), random.Next(3), -random.Next(2));
+            cases.Add((cost, rows, columns));
+        }
+
+        var fresh = new int[cases.Count][];
+        for (var i = 0; i < cases.Count; i++)
+        {
+            var index = i;
+            var thread = new Thread(() => fresh[index] = HungarianAssignment.Solve(cases[index].Cost, cases[index].Rows, cases[index].Columns));
+            thread.Start();
+            thread.Join();
+        }
+
+        for (var i = 0; i < cases.Count; i++)
+            Assert.Equal(fresh[i], HungarianAssignment.Solve(cases[i].Cost, cases[i].Rows, cases[i].Columns));
+        var bad = new AssignmentCost[3, 3];
+        bad[1, 1] = new AssignmentCost(0, double.NaN);
+        Assert.Throws<InvalidOperationException>(() => HungarianAssignment.Solve(bad, 3, 3));
+        for (var i = 0; i < 100; i++)
+            Assert.Equal(fresh[i], HungarianAssignment.Solve(cases[i].Cost, cases[i].Rows, cases[i].Columns));
+
+        var parallel = new int[cases.Count][];
+        Parallel.For(0, cases.Count, new ParallelOptions { MaxDegreeOfParallelism = 8 },
+            i => parallel[i] = HungarianAssignment.Solve(cases[i].Cost, cases[i].Rows, cases[i].Columns));
+        for (var i = 0; i < cases.Count; i++) Assert.Equal(fresh[i], parallel[i]);
+    }
 }

@@ -236,4 +236,25 @@ public class PlacementSolverTests
 
         Assert.Equal(0, arrangement.Tablets[0].Position.Y);
     }
+
+    /// <summary>
+    /// 고사양 모드의 나눈 채점이 실패하면 부른 쪽은 스레드 하나로 돌 때와 같은 예외를 받아야 한다. 취소가
+    /// <see cref="AggregateException"/> 으로 싸여 나가면 실행기가 취소를 실패로 센다.
+    /// </summary>
+    [Fact]
+    public void ASplitEvaluationRethrowsWhatASingleThreadWouldThrow()
+    {
+        using var source = new CancellationTokenSource();
+        var cancelled = new SolverOptions { Parallelism = 4, Cancellation = source.Token };
+        Assert.ThrowsAny<OperationCanceledException>(() => PlacementSolver.EvaluateAll(64, cancelled, _ =>
+        {
+            source.Cancel();
+            source.Token.ThrowIfCancellationRequested();
+            return new Arrangement();
+        }));
+
+        var split = new SolverOptions { Parallelism = 4 };
+        Assert.Throws<InvalidOperationException>(() => PlacementSolver.EvaluateAll(64, split, index =>
+            index == 10 ? throw new InvalidOperationException("한 갈래만 실패") : new Arrangement()));
+    }
 }
