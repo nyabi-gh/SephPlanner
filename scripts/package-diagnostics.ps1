@@ -1,6 +1,9 @@
 ﻿#Requires -Version 7
 # 아래 ZipFile 은 5.1 에서는 어셈블리를 따로 불러와야 쓸 수 있다.
 $ErrorActionPreference = "Stop"
+# 한국어 로캘의 pwsh 는 위치 밑줄 끝에 "에서" 를 붙이는데 기본 오류 보기(ConciseView)가 그 두 글자까지 밑줄 길이로
+# 세어 줄 끝을 넘기면 아무것도 찍지 않고 종료 코드 1 로 끝난다. 실패 이유를 직접 쓴다.
+trap { [Console]::Error.WriteLine("$($_.Exception.Message)`n$($_.InvocationInfo.PositionMessage)"); exit 1 }
 $projectRoot = Split-Path $PSScriptRoot -Parent
 $diagnosticsProject = Join-Path $projectRoot "src/SephPlanner.Diagnostics/SephPlanner.Diagnostics.csproj"
 $dirty = (& git -C $projectRoot status --porcelain)

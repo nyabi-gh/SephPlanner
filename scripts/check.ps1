@@ -2,6 +2,9 @@
 $ErrorActionPreference = "Stop"
 # 콘솔이 한글을 깨뜨리지 않게 한다. 실패 이유를 읽을 수 없으면 검사가 반쪽이 된다.
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+# 한국어 로캘의 pwsh 는 위치 밑줄 끝에 "에서" 를 붙이는데 기본 오류 보기(ConciseView)가 그 두 글자까지 밑줄 길이로
+# 세어 줄 끝을 넘기면 아무것도 찍지 않고 종료 코드 1 로 끝난다. 실패 이유를 직접 쓴다.
+trap { [Console]::Error.WriteLine("$($_.Exception.Message)`n$($_.InvocationInfo.PositionMessage)"); exit 1 }
 $root = Split-Path $PSScriptRoot -Parent
 $solution = Join-Path $root "SephPlanner.slnx"
 $pluginProject = Join-Path $root "src/SephPlanner.Plugin/SephPlanner.Plugin.csproj"
