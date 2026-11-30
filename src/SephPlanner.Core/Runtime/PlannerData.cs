@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 
 namespace SephPlanner.Core.Runtime
 {
@@ -68,8 +69,22 @@ namespace SephPlanner.Core.Runtime
         public const int CatalogVersion = 29;
 
         /// <summary>플러그인이 생성하고 진단 도구가 읽는 데이터 위치.</summary>
-        public static string DataDirectory =>
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SephPlanner");
+        public static string DataDirectory => Path.Combine(
+            DataRoot(RuntimeInformation.IsOSPlatform(OSPlatform.OSX), Environment.GetEnvironmentVariable("XDG_DATA_HOME"),
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)),
+            "SephPlanner");
+
+        /// <summary>
+        /// 게임의 Mono 는 macOS 에서도 <c>LocalApplicationData</c> 를 리눅스처럼 <c>$XDG_DATA_HOME</c>(없으면 <c>~/.local/share</c>)로
+        /// 주고, .NET 은 <c>~/Library/Application Support</c> 를 준다(2026-11-30, 게임 1.1.4 의 libmonobdwgc 로 확인). 플러그인(Mono)과
+        /// DataTool(.NET)이 같은 폴더를 보도록 macOS 에서는 Mono 의 규칙을 그대로 짓는다. 이미 자료가 그쪽에 있다.
+        /// </summary>
+        internal static string DataRoot(bool macOS, string? xdgDataHome, string home, string localApplicationData)
+        {
+            if (!macOS) return localApplicationData;
+            return string.IsNullOrEmpty(xdgDataHome) ? Path.Combine(home, ".local", "share") : xdgDataHome!;
+        }
 
         public static string? ActiveDataFile(string fileName) => ActiveDataFile(fileName, DataDirectory);
 
