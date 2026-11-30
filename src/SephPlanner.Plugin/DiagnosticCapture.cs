@@ -40,12 +40,9 @@ namespace SephPlanner.Plugin
                     return;
                 }
                 var content = File.ReadAllText(path);
-                var redacted = name == "inventory-snapshot.json" || name == "plan.replay"
-                    ? _text.RedactJson(content)
-                    : name == "inventory-dump.txt"
-                        ? _text.Redact(content)
-                        : content;
-                Files.Add(name, redacted);
+                // 스냅샷과 재현 자료는 글 전체에 정규식을 걸지 않는다. 재현 자료는 본문 해시를 싣고 있어 한 글자만 바뀌어도
+                // 읽히지 않는다. 자유 글 칸은 직렬화하기 전에 가린다(WriteReplayCopy). 스냅샷에는 게임 자료뿐이다.
+                Files.Add(name, name == "inventory-dump.txt" ? _text.Redact(content) : content);
                 _status[name] = _partial.TryGetValue(name, out var partial)
                     ? "저장됨 (일부 실패: " + partial + ")"
                     : "저장됨";
@@ -87,15 +84,44 @@ namespace SephPlanner.Plugin
                 Note = note.IsEmpty ? null : new { note.Category, note.CategoryLabel, note.Text },
                 CurrentPreferences = preferences,
                 // 확장이 바꾼 값어치 표는 재현 자료에 통째로 있다. 여기서는 제보가 확장 때문인지 가를 단서만 남긴다.
-                Extensions = extensions is { Count: > 0 } ? RedactExtensions(extensions) : null,
+                Extensions = extensions is { Count: > 0 } ? RedactExtensions(extensions, out _) : null,
                 Collection = _status,
             }, Formatting.Indented);
             File.WriteAllText(Path.Combine(DirectoryPath, "report.json"), Files["report.json"]);
             File.WriteAllText(Path.Combine(DirectoryPath, "sephplanner.log"), Files["sephplanner.log"]);
         }
 
-        private List<ExtensionStamp> RedactExtensions(IReadOnlyList<ExtensionStamp> extensions)
+        /// <summary>
+        /// 보낼 재현 자료를 이 진단 폴더에 쓴다. 자유 글 칸(최근 오류 문장, 확장 모드가 얹은 글)만 직렬화 전에 가리므로 본문 해시가
+        /// 가린 본문 위에서 계산된다. 가릴 것이 없으면 원본과 같으므로 수 MB 를 메인 스레드에서 다시 직렬화하지 않고 복사한다.
+        /// </summary>
+        public string WriteReplayCopy(PlanReplay replay, string original)
         {
+            var path = Path.Combine(DirectoryPath, "plan.replay");
+            var error = _text.Redact(replay.LatestError);
+            var extensionsChanged = false;
+            var extensions = replay.Extensions == null ? null : RedactExtensions(replay.Extensions, out extensionsChanged);
+            if (error == replay.LatestError && !extensionsChanged)
+            {
+                File.Copy(original, path);
+                return path;
+            }
+            replay.LatestError = error;
+            replay.Extensions = extensions;
+            PlanReplayFile.Write(path, JsonConvert.SerializeObject(replay, Formatting.Indented));
+            return path;
+        }
+
+        private List<ExtensionStamp> RedactExtensions(IReadOnlyList<ExtensionStamp> extensions, out bool changed)
+        {
+            var any = false;
+            string Redact(string text)
+            {
+                var redacted = _text.Redact(text);
+                any |= redacted != text;
+                return redacted;
+            }
+
             var result = new List<ExtensionStamp>(extensions.Count);
             foreach (var stamp in extensions)
             {
@@ -103,24 +129,25 @@ namespace SephPlanner.Plugin
                 if (stamp.Notes != null)
                 {
                     notes = new ExtensionNotes();
-                    foreach (var line in stamp.Notes.Lines) notes.Lines.Add(_text.Redact(line));
+                    foreach (var line in stamp.Notes.Lines) notes.Lines.Add(Redact(line));
                     foreach (var pair in stamp.Notes.Candidates)
                     {
                         notes.Candidates[pair.Key] = new CandidateNote
                         {
-                            Tag = _text.Redact(pair.Value.Tag),
-                            Description = _text.Redact(pair.Value.Description),
+                            Tag = Redact(pair.Value.Tag),
+                            Description = Redact(pair.Value.Description),
                         };
                     }
                 }
                 result.Add(new ExtensionStamp
                 {
-                    Id = _text.Redact(stamp.Id),
-                    Version = _text.Redact(stamp.Version),
+                    Id = Redact(stamp.Id),
+                    Version = Redact(stamp.Version),
                     Disabled = stamp.Disabled,
                     Notes = notes,
                 });
             }
+            changed = any;
             return result;
         }
     }

@@ -90,52 +90,12 @@ public sealed class SecurityAndQualityRegressionTests
     }
 
     [Fact]
-    public void DiagnosticTextRedactJsonPreservesJsonSyntax()
-    {
-        var text = new DiagnosticText(@"C:\Users\SecretUser");
-        var raw = "{\"note\":\"password: secret123\",\"path\":\"C:\\\\Users\\\\SecretUser\\\\file\",\"next\":1}";
-        var redacted = text.RedactJson(raw);
-
-        Assert.DoesNotContain("secret123", redacted);
-        Assert.DoesNotContain("SecretUser", redacted);
-        using var doc = JsonDocument.Parse(redacted);
-        Assert.Equal(1, doc.RootElement.GetProperty("next").GetInt32());
-    }
-
-    [Theory]
-    [InlineData("secret=abc\"def")]
-    [InlineData("password: abc\\\"x\\")]
-    [InlineData("GET /x?token=abc\"def")]
-    public void DiagnosticTextRedactJsonKeepsEscapedQuotesInsideTheString(string note)
-    {
-        var raw = Newtonsoft.Json.JsonConvert.SerializeObject(new { note, next = 1 });
-        var redacted = new DiagnosticText().RedactJson(raw);
-
-        using var doc = JsonDocument.Parse(redacted);
-        Assert.Contains("<가림>", doc.RootElement.GetProperty("note").GetString());
-        Assert.DoesNotContain("abc", doc.RootElement.GetProperty("note").GetString());
-        Assert.Equal(1, doc.RootElement.GetProperty("next").GetInt32());
-    }
-
-    [Fact]
-    public void DiagnosticCaptureRedactsSnapshotReplayAndExtensions()
+    public void DiagnosticCaptureRedactsReplayFreeTextBeforeHashingAndExtensions()
     {
         using var directory = new DiagnosticTestDirectory();
         var log = new DiagnosticText();
         var capture = new DiagnosticCapture(log, _ => { }, directory.Path);
-        capture.Collect("inventory-snapshot.json", () =>
-        {
-            var path = Path.Combine(capture.DirectoryPath, "inventory-snapshot.json");
-            File.WriteAllText(path, "{\"path\":\"C:\\\\Users\\\\SecretUser\\\\file\"}");
-            return path;
-        });
-        capture.Collect("plan.replay", () =>
-        {
-            var path = Path.Combine(capture.DirectoryPath, "plan.replay");
-            File.WriteAllText(path, "{\"url\":\"https://x.test?token=tok999\"}");
-            return path;
-        });
-        var stamps = new List<ExtensionStamp>
+        List<ExtensionStamp> Stamps() => new()
         {
             new()
             {
@@ -143,17 +103,45 @@ public sealed class SecurityAndQualityRegressionTests
                 Version = "1.0",
                 Notes = new ExtensionNotes
                 {
-                    Lines = { @"C:\Users\SecretUser\note" },
+                    Lines = { @"C:\Users\SecretUser\note", "api_key=abc123" },
                     Candidates = { [1] = new CandidateNote { Tag = "tag", Description = "https://x.test?token=tok888" } },
                 },
             },
         };
-        capture.Finish("test", ReplayPreferences.From(PlanPreferences.None), extensions: stamps);
+        // 게임 자료의 글은 가림 규칙에 걸리더라도 그대로 가야 한다 - 재현 입력이 바뀌면 지문 검증이 깨진다.
+        var replay = new PlanReplay
+        {
+            LatestError = "failed at /home/hong/x",
+            Extensions = Stamps(),
+            Catalog = new ReplayCatalog { Charms = new List<CharmDefinition> { new() { EffectLines = { "see /home/user" } } } },
+        };
+        var original = Path.Combine(directory.Path, "original.replay");
+        PlanReplayFile.Write(original, Newtonsoft.Json.JsonConvert.SerializeObject(replay, Newtonsoft.Json.Formatting.Indented));
+        capture.Collect("plan.replay", () => capture.WriteReplayCopy(replay, original));
+        capture.Finish("test", ReplayPreferences.From(PlanPreferences.None), extensions: Stamps());
 
-        Assert.DoesNotContain("SecretUser", capture.Files["inventory-snapshot.json"]);
-        Assert.DoesNotContain("tok999", capture.Files["plan.replay"]);
+        var sent = Path.Combine(directory.Path, "sent.replay");
+        File.WriteAllText(sent, capture.Files["plan.replay"]);
+        var body = PlanReplayFile.Read(sent);
+        Assert.DoesNotContain("hong", body);
+        Assert.DoesNotContain("SecretUser", body);
+        Assert.DoesNotContain("abc123", body);
+        Assert.DoesNotContain("tok888", body);
+        Assert.Contains("see /home/user", body);
         Assert.DoesNotContain("SecretUser", capture.Files["report.json"]);
         Assert.DoesNotContain("tok888", capture.Files["report.json"]);
+    }
+
+    [Fact]
+    public void DiagnosticCaptureCopiesAReplayWithNothingToRedact()
+    {
+        using var directory = new DiagnosticTestDirectory();
+        var capture = new DiagnosticCapture(new DiagnosticText(), _ => { }, directory.Path);
+        var original = Path.Combine(directory.Path, "original.replay");
+        var replay = new PlanReplay { LatestError = "계산 실패" };
+        PlanReplayFile.Write(original, Newtonsoft.Json.JsonConvert.SerializeObject(replay, Newtonsoft.Json.Formatting.Indented));
+        capture.Collect("plan.replay", () => capture.WriteReplayCopy(replay, original));
+        Assert.Equal(File.ReadAllText(original), capture.Files["plan.replay"]);
     }
 
     [Fact]
