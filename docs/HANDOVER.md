@@ -25,6 +25,8 @@
   찾아 고쳤다(덤프가 있는 기계에서 실패한다).
 - 문서: 변경 기록 0.6.8 절, STATUS 의 0.6.8 줄, 검토 6절 표의 낡은 문서(ROADMAP·DIAGNOSTIC-UPLOAD·PLACEMENT-OBJECTIVE·
   DEVELOPMENT·USAGE·RESEARCH·PERFORMANCE).
+- 모두 `origin/main` 에 푸시했고 CI 가 통과했다. 플러그인 빌드는 이 Mac 의 `check.ps1` 로만 확인했다. 검토의 보안 쪽 미결
+  항목은 공개 저장소가 아니라 git 이 무시하는 `deploy/review-2026-11-30-security.md` 에 있다(이 Mac 에만 있다).
 
 ## 다음 세션
 
