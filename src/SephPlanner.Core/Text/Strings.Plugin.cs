@@ -64,7 +64,6 @@ namespace SephPlanner.Core.Text
             new Entry("다음 후보 미리보기", "Preview next candidate", "次の候補をプレビュー", "预览下一个候选", "預覽下一個候選"),
             new Entry("패널 접기·펼치기", "Collapse/expand panel", "パネルの開閉", "收起/展开面板", "收合/展開面板"),
             new Entry("빌드 설정 창 열기", "Open build settings", "ビルド設定ウィンドウを開く", "打开构筑设置窗口", "開啟構築設定視窗"),
-            new Entry("오류 진단 저장·전송", "Save/send error diagnostics", "エラー診断の保存・送信", "保存/发送错误诊断", "儲存/傳送錯誤診斷"),
             new Entry("현재 가방의 배치로 돌아왔습니다. 배치를 확인한 뒤 {0} 를 다시 누르세요.",
                 "Back to the current inventory layout. Check it, then press {0} again.",
                 "現在のバッグの配置に戻りました。配置を確認してから {0} をもう一度押してください。",

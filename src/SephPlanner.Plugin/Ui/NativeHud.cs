@@ -1430,7 +1430,7 @@ namespace SephPlanner.Plugin.Ui
 
                 if (reason != CharmInactiveReason.None)
                 {
-                    _level.text = star + Tr("비활성");
+                    _level.text = star + Tr("꺼짐");
                     _level.color = NativeSkin.Bad;
                     return;
                 }

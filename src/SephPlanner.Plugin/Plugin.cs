@@ -1163,7 +1163,7 @@ namespace SephPlanner.Plugin
                 Run = () => ToggleWindow(_build, _settings.BuildKey, "빌드 창"),
             },
             new ActionRow { Label = Tr("아이템 데이터 다시 읽기"), Key = _settings.DumpKey, Run = StartDump },
-            new ActionRow { Label = Tr("오류 진단 저장·전송"), Key = _settings.InventoryDumpKey, Run = DumpInventory },
+            new ActionRow { Label = Tr("문제 진단 저장·전송"), Key = _settings.InventoryDumpKey, Run = DumpInventory },
         };
 
         private void ToggleExpand()
