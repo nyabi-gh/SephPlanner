@@ -102,8 +102,8 @@ dotnet build src/SephPlanner.Plugin -c Release -p:PackWorkshop=true -p:DeployToW
 처음 몇 판 동안은 모양이 바뀔 수 있고, 약속하는 것은 `IPlanExtension` 과 `CharmValueEntry`, 같은 객체에 골라 붙이는
 `IPlanExtensionOptions`·`IPlanExtensionNotes` 뿐이다. Core 의 다른 형식은 예고 없이 바뀐다.
 
-- 확장은 자기 `OnModLoaded` 에서 `PlanExtensions.Register` 를 한 번 부른다. `IPlanExtension.Values` 는 계획을 지을 때마다
-  메인 스레드에서 불리고, 돌려준 표는 기본 표(`data/values/charms.json`) 위에 덮인다. 엔티티 번호나 식별자 어느 한쪽이라도 같은
+- 확장은 자기 `OnModLoaded` 에서 `PlanExtensions.Register` 를 한 번 부른다. `IPlanExtension.Values` 는 가방이 있는 판에서
+  폴링마다 메인 스레드에서 불리고(계획을 다시 풀지 않는 폴링에서도 불린다), 돌려준 표는 기본 표(`data/values/charms.json`) 위에 덮인다. 엔티티 번호나 식별자 어느 한쪽이라도 같은
   기본 항목은 통째로 빠진다. 같은 아티팩트를 확장 둘이 건드리면 나중에 등록한 쪽이 이긴다.
 - 값의 단위는 기본 표와 같은 **레벨**이다. 그래야 콤보 가치·조화의 수정 환산과 한 자로 비교된다. 점수 눈금(`WorthScale`)은
   카탈로그가 재는 것 하나뿐이라 확장이 바꾸지 않는다. 레벨에 곧게 늘지 않는 효과는 `ByLevel` 로 레벨마다 적는다.

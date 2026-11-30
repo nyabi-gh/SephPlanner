@@ -327,7 +327,7 @@ NetworkInventory.SendMessageTabletRotated(this, rotation);
 
 **참가자 쪽은 받는 자리에서 막는다(2026-09-27, 제보 `7ff22719`).** 참가자 회전은 서버의 `Rotate` 가
 알림을 보내므로 가방을 닫은 채 `F8` 을 누르면 같은 툴팁이 떠서 남는다. 보내는 쪽은 서버라 손댈 수
-없지만 `HandleTabletRotated` 는 받는 PC 에서 돈다. 그래서 HarmonyX prefix(`TabletRotationTooltipGuard`)가
+없지만 `HandleTabletRotated` 는 받는 PC 에서 돈다. 그래서 Harmony prefix(`TabletRotationTooltipGuard`)가
 패널이 닫혀 있으면(`UIBase.IsOpened` = `gameObject.activeSelf`) 그 함수를 건너뛴다.
 
 - 선택된 칸으로 가르지 않는다. 게임이 **들어 올린 석판**을 돌릴 때도
@@ -702,7 +702,7 @@ num += allDamageBonusByLevel.SafeRandomAccess(CurrentLevelToIdx()) * (float)num2
 
 레벨에 관해서는 어긋나는지를 **항상 확인한다.** 게임이 계산해 둔 `levelMatrix`가 정답지다.
 
-- 플러그인의 `SimulationVerifier`가 아티팩트 칸마다 최종 레벨까지 대조해 어긋나면 BepInEx 로그에 남긴다.
+- 플러그인의 `SimulationVerifier`가 아티팩트 칸마다 최종 레벨까지 대조해 어긋나면 우리 로그에 남긴다.
 - HUD는 어긋난 칸이 있을 때만 "점수가 실제와 다를 수 있다"고 알린다. 무엇이 원인인지는
   알 수 없으므로 추측해서 미리 경고하지 않는다.
 - `dotnet run --project src/SephPlanner.DataTool -- --check <스냅샷.json>` 으로 게임 없이도 본다.
@@ -1350,7 +1350,7 @@ StatWorthByLevel`에 실어 둔다. 콤보 가중치와 같은 환산율을 쓰�
 
 `DamageInstance.Set` 이 확률을 정한다. 일반 공격은 `CRITICAL + WEAPONCRITICAL`, 마법은
 `CRITICAL + MAGICCRITICAL` 이고 둘 다 `/100` 해서 퍼센트로 쓴다(능력치 표의 200 이 2%).
-`UnitAvatar.ApplyDamage` 가 `Random.Range(0, 100) < 확률` 로 굴리므로 100% 위의 몫은 버려진다. 예외는 둘이다.
+`UnitAvatar.ApplyDamage` 가 `Random.Range(0f, 100f) < 확률` 로 굴리므로(1.1.4 디컴파일) 100% 위의 몫은 버려진다. 예외는 둘이다.
 
 - **처형.** 공격자의 `EXECUTION` 이 0 보다 크면(베루트의 낫 `Charm_ScytheOfBerut` 가 1 을 더한다) `확률 - 100`
   을 0~100 으로 잘라 처형을 먼저 굴리고, 처형이면 치명타 피해를 두 번 더한다. 그래서 낫이 있으면 200% 까지 쓰인다.
@@ -1398,7 +1398,7 @@ StatWorthByLevel`에 실어 둔다. 콤보 가중치와 같은 환산율을 쓰�
   떨어진 것이라 숨길 이유가 없다.
 
 거리는 이 판정 위에 남아 있지만, 창이 열려 있다는 것 자체가 더 정확한 신호라 사실상 상자에만
-의미가 있다. 거리 기준은 BepInEx 설정의 `General/OfferRadius` 다.
+의미가 있다. 거리 기준은 설정의 `General/OfferRadius`(F3 `주변 아이템 탐색 범위`)다.
 
 ### 세피라이트
 
@@ -1706,7 +1706,7 @@ UI의 `Cancel`은 `*/{Cancel}`에 묶이고, `GamepadState`의 `buttonEast`가 �
 
 ### 기본값을 옮겨도 설정 파일이 이긴다
 
-**BepInEx 는 설정 파일에 저장된 값을 우선하므로 코드의 기본값만 바꾸면 이미 파일이 있는 사람에게는 아무 일도
+**저장된 설정 값이 코드의 기본값보다 우선하므로(창작마당 판은 게임의 `DeviceOptions.xml`) 기본값만 바꾸면 이미 파일이 있는 사람에게는 아무 일도
 일어나지 않는다.** 기본값을 옮길 때는 옛 기본값과 정확히 같은 값만 새 기본값으로 되돌린다(`PluginSettings.Retire`).
 사용자가 손으로 정한 값은 건드리지 않는다. 설정된 키가 게임이 쓰는 키면 그 사실을 로그에 남긴다(`WarnIfGameKey`).
 
@@ -1770,9 +1770,10 @@ public 이라 상속만으로 된다. 컴포넌트는 **오브젝트를 꺼 둔 
 
 ### HUD 에는 누를 것이 없다
 
-`raycastTarget`을 끄면 마우스가 통과하는 대신 버튼도 못 만든다. 입력을 하나도 가져가지 않는 것이 게임을 방해하지
-않는다는 보장의 근거이므로, 플레이 중 HUD 에는 버튼을 넣지 않고 단축키(BepInEx 설정의 `NativePanel` 절)와 커서
-위치 판정(툴팁)만 쓴다. 누르거나 입력해야 하는 기능은 F2·F3 창(`SettingsWindow`, 빌드 창)으로 나눴고, 이 창들은
+`raycastTarget`을 끄면 마우스가 통과하는 대신 버튼도 못 만든다. 입력을 가져가지 않는 것이 게임을 방해하지
+않는다는 보장의 근거이므로, 플레이 중 HUD 에는 버튼을 넣지 않고 단축키(F3 `단축키` 탭)와 커서 위치 판정(툴팁)만
+쓴다. 예외는 하나다 - 패널 이동 모드(F6) 동안에는 ESC 가 이동 취소로 쓰이므로 `MovePauseGuard` 가 게임의 일시정지 창
+열기를 건너뛴다. 누르거나 입력해야 하는 기능은 F2·F3 창(`SettingsWindow`, 빌드 창)으로 나눴고, 이 창들은
 입력을 받는다(이유는 [개발 문서](DEVELOPMENT.md)의 "창은 입력을 받는다"). 누를 수 있는 것을 만드는 손은
 `Widgets.Clickable` 하나뿐이고, 거기서만 `raycastTarget` 이 켜진다.
 
