@@ -10,21 +10,37 @@ namespace SephPlanner.Core.Solver
         internal PlacementQuality(int retentionFailures, int activationFailures, int holdFailures,
             int comboMatches, double comboProgress, int supportMatches, double value, int unsafeEmpty, int waste,
             double familiarity, double scoreStep)
-        {
             // 눈금은 견줄 때가 아니라 만들 때 씌운다 - 견주는 쪽은 CompareTo 라 눈금을 받을 자리가 없다.
             // 허용 오차 비교는 추이성을 깨 List.Sort 에서 정렬이 흔들릴 수 있으므로 생성 시 양자화해 정확 비교한다.
-            value = Quantize(OnScale(value, scoreStep));
+            : this(retentionFailures, activationFailures, holdFailures, comboMatches, Quantize(comboProgress), supportMatches,
+                Quantize(OnScale(value, scoreStep)), unsafeEmpty, waste, Quantize(familiarity))
+        {
+        }
+
+        private PlacementQuality(int retentionFailures, int activationFailures, int holdFailures,
+            int comboMatches, double comboProgress, int supportMatches, double value, int unsafeEmpty, int waste,
+            double familiarity)
+        {
             RetentionFailures = retentionFailures;
             ActivationFailures = activationFailures;
             HoldFailures = holdFailures;
             ComboMatches = comboMatches;
-            ComboProgress = Quantize(comboProgress);
+            ComboProgress = comboProgress;
             SupportMatches = supportMatches;
             Value = value;
             UnsafeEmpty = unsafeEmpty;
             Waste = waste;
-            Familiarity = Quantize(familiarity);
+            Familiarity = familiarity;
         }
+
+        /// <summary>
+        /// 양자화하지 않고 짓는다. 어림(<c>Estimate</c>) 최내곽 전용이다. 거기서 넘기는 값은 눈금을 이미 씌운 표 값과
+        /// 0·1·<see cref="PlacementSolver.PlanBonus"/> 의 합이라 양자화가 순서를 바꾸지 않는데, 게임의 Mono 에서는 그 반올림만으로
+        /// cold 배치가 30~40% 느려졌다(.NET 에서는 차이 없음. 잰 값은 docs/PERFORMANCE.md).
+        /// </summary>
+        internal static PlacementQuality Unquantized(int retentionFailures, int activationFailures, int holdFailures,
+            double value, int unsafeEmpty, int waste, double familiarity) =>
+            new PlacementQuality(retentionFailures, activationFailures, holdFailures, 0, 0, 0, value, unsafeEmpty, waste, familiarity);
 
         /// <summary>
         /// 자리 하나를 옮기는 비용(레벨). 점수는 끝 상태만 세므로, 이것이 없으면 서른 수로 얻는 +1.9 가 한 수로 얻는

@@ -1395,13 +1395,12 @@ namespace SephPlanner.Core.Solver
                         model.Members[group * model.Stride + entry.Head];
                     var level = SimulationResult.Scaled(entry.Level + enchant, entry.Multiplier);
                     var active = !entry.Disabled && level >= 0 && !dormant;
-                    // 값은 표에 이미 눈금을 씌웠으므로 눈금 0 으로 넘긴다.
-                    var quality = new PlacementQuality((required && !active ? 1 : 0) +
+                    var quality = PlacementQuality.Unquantized((required && !active ? 1 : 0) +
                         (side == ScalesSide.Any || side == ScalesSide.Left == entry.Left ? 0 : 1),
-                        preserved && !active ? 1 : 0, held && !entry.Ignore ? 1 : 0, 0, 0, 0,
+                        preserved && !active ? 1 : 0, held && !entry.Ignore ? 1 : 0,
                         active ? values[Math.Min(level, model.LevelCap)] : 0,
                         entry.Unsafe ? -1 : 0, wastes ? Math.Max(0, level - worthCap) : 0,
-                        (index == current ? 1 : 0) + (index == planned ? PlanBonus : 0), 0);
+                        (index == current ? 1 : 0) + (index == planned ? PlanBonus : 0));
                     if (selected >= 0)
                     {
                         var order = quality.CompareTo(best);
