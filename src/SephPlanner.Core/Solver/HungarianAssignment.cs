@@ -80,6 +80,14 @@ namespace SephPlanner.Core.Solver
         {
             if (rows > columns) throw new ArgumentException("행 수가 열 수보다 많습니다.", nameof(cost));
 
+            // 유한성 검사는 최내곽이 아니라 입력에서 한 번, 열을 고를 때마다 한 번 한다. 게임의 Mono 에서는 최내곽의 검사만으로
+            // 배정이 1.35배 느렸다. 유한한 입력에서도 아주 큰 값이면 전위가 넘칠 수 있는데, 그때 생긴 무한이나 NaN 은 고른
+            // delta 에 드러난다(NaN 은 CompareTo 에서 가장 작아 반드시 뽑힌다).
+            for (var row = 0; row < rows; row++)
+                for (var column = 0; column < columns; column++)
+                    if (cost[row, column].HasNonFinite)
+                        throw new InvalidOperationException("배정 비용에 유한하지 않은 값이 포함되어 계산을 계속할 수 없습니다.");
+
             var scratch = _scratch ??= new Scratch();
             scratch.Ensure(rows, columns);
             var rowPotential = scratch.RowPotential;
@@ -107,11 +115,8 @@ namespace SephPlanner.Core.Solver
                     {
                         if (used[column]) continue;
 
-                        var entry = cost[matchedRow - 1, column - 1];
-                        if (entry.HasNonFinite) throw new InvalidOperationException("배정 비용에 유한하지 않은 값이 포함되어 계산을 계속할 수 없습니다.");
-                        var reduced = entry
+                        var reduced = cost[matchedRow - 1, column - 1]
                                       - rowPotential[matchedRow] - columnPotential[column];
-                        if (reduced.HasNonFinite) throw new InvalidOperationException("배정 비용에 유한하지 않은 값이 포함되어 계산을 계속할 수 없습니다.");
                         if (reduced.CompareTo(minimum[column]) < 0)
                         {
                             minimum[column] = reduced;
@@ -124,7 +129,7 @@ namespace SephPlanner.Core.Solver
                         }
                     }
 
-                    if (next == 0)
+                    if (next == 0 || delta.HasNonFinite)
                         throw new InvalidOperationException("배정 경로를 찾을 수 없습니다. 비용 행렬에 유한하지 않은 값이 있는지 확인하세요.");
 
                     for (var column = 0; column <= columns; column++)
