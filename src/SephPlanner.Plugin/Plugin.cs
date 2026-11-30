@@ -606,7 +606,6 @@ namespace SephPlanner.Plugin
         {
             _diagnosticNotice = message;
             _diagnosticNoticeUntil = Time.unscaledTime + AutoPlaceNoticeSeconds;
-            Report(message, AutoPlaceNoticeSeconds);
         }
 
         private bool AnyWindowOpen() => _window.IsOpen || _build.IsOpen || AnsweringWindowOpen();
@@ -858,24 +857,11 @@ namespace SephPlanner.Plugin
         /// 화면을 만들고 최신 배치를 그린다. 만드는 것은 UI 가 준비된 뒤라야 되고, 씬이 바뀌면
         /// 화면도 함께 사라지므로 매 프레임 살아 있는지 확인해 다시 만든다.
         /// </summary>
-        private void UpdateNativePanel()
-        {
-            if (!_settings.Panel.Value || AnsweringWindowOpen())
-            {
-                _hud.SetVisible(false);
-                return;
-            }
-            if (_hidden)
-            {
-                if (_hud.IsAlive && Time.unscaledTime < _hideToastUntil)
-                {
-                    _hud.SetVisible(true);
-                    _hud.RenderNotice(Tr("패널을 숨겼습니다. {0} 로 다시 표시합니다.", Describe(_settings.HideKey)));
-                }
-                else _hud.SetVisible(false);
-                return;
-            }
+        private bool DiagnosticNoticeShowing => Time.unscaledTime < _diagnosticNoticeUntil;
 
+        /// <summary>화면이 없으면 짓고, 설정이 바뀌었으면 다시 짓는다. 지을 수 없으면 거짓.</summary>
+        private bool EnsureHud()
+        {
             // 자리·크기는 지을 때 한 번 정해진다. 설정 탭이나 설정 파일에서 바뀌었으면 지금 것을
             // 버리고 다시 짓는 것이, 살아 있는 화면을 부분부분 고치는 것보다 어긋날 여지가 없다.
             if (_hud.IsAlive && _builtLayout != _settings.Layout) _hud.Destroy();
@@ -892,7 +878,7 @@ namespace SephPlanner.Plugin
                     _lastPanelBlocker = _hud.Blocker;
                     Log.Warning("인게임 화면을 만들지 못했습니다 - " + _hud.Blocker);
                 }
-                return;
+                return false;
             }
 
             if (_builtLayout != _settings.Layout)
@@ -917,6 +903,31 @@ namespace SephPlanner.Plugin
                 _appliedOpacity = _settings.Opacity.Value;
                 _hud.SetOpacity(_appliedOpacity);
             }
+            return true;
+        }
+
+        private void UpdateNativePanel()
+        {
+            if (AnsweringWindowOpen())
+            {
+                _hud.SetVisible(false);
+                return;
+            }
+            // 숨겼거나 화면을 꺼도 F10 은 듣는다. 그 결과(제보 번호)와 숨김 안내만 잠깐 띄운다.
+            if (!_settings.Panel.Value || _hidden)
+            {
+                var message = DiagnosticNoticeShowing ? _diagnosticNotice
+                    : _hidden && Time.unscaledTime < _hideToastUntil ? Tr("패널을 숨겼습니다. {0} 로 다시 표시합니다.", Describe(_settings.HideKey))
+                    : null;
+                if (message != null && EnsureHud())
+                {
+                    _hud.SetVisible(true);
+                    _hud.RenderNotice(message);
+                }
+                else _hud.SetVisible(false);
+                return;
+            }
+            if (!EnsureHud()) return;
             _hud.SetVisible(true);
 
             PlanRunState state = null;
@@ -928,7 +939,7 @@ namespace SephPlanner.Plugin
             var blocked = Blocked(state);
             if (blocked != null)
             {
-                _hud.RenderNotice(Time.unscaledTime < _diagnosticNoticeUntil ? _diagnosticNotice : blocked);
+                _hud.RenderNotice(DiagnosticNoticeShowing ? _diagnosticNotice : blocked);
                 return;
             }
 
@@ -983,6 +994,7 @@ namespace SephPlanner.Plugin
             _hudFrame.UnexplainedFixedCells = _unexplainedFixedCells;
             _hudFrame.Hint = Hint(plan, preview, state);
             _hudFrame.HintIsPreview = preview != null;
+            _hudFrame.DiagnosticNotice = DiagnosticNoticeShowing ? _diagnosticNotice : "";
             _hudFrame.PreviewKey = _previewKey;
             _hudFrame.Stale = stale;
             _hudFrame.AdviceBusy = adviceBusy;

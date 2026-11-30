@@ -187,4 +187,27 @@ public sealed class HudFrameTests
 
         Assert.False(explained.Matches(new HudFrameKey(frame)));
     }
+
+    /// <summary>진단 결과는 안내 줄과 따로 서므로 그것만 바뀌어도 다시 그려야 한다.</summary>
+    [Fact]
+    public void ADiagnosticNoticeRedrawsEvenThoughThePlanIsTheSame()
+    {
+        var frame = new HudFrame
+        {
+            Snapshot = new(),
+            Plan = new Plan(),
+            Catalog = new Catalog([], []),
+            Prefs = new(),
+            Values = CharmValueBook.Empty,
+            RuntimeVerification = PlanVerificationStatus.Passed,
+            RuntimeVerificationReason = "",
+            Hint = "",
+            PreviewKey = "",
+        };
+
+        var quiet = new HudFrameKey(frame);
+        frame.DiagnosticNotice = "제보 번호 abc";
+
+        Assert.False(quiet.Matches(new HudFrameKey(frame)));
+    }
 }

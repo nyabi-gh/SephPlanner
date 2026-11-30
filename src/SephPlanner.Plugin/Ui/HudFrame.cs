@@ -39,6 +39,9 @@ namespace SephPlanner.Plugin.Ui
         /// <summary>안내 줄이 지금 미리보기를 설명하고 있는가. 그때는 색이 달라야 눈에 든다.</summary>
         public bool HintIsPreview;
 
+        /// <summary>진단 결과(제보 번호 등). 안내 줄과 따로 세워 키 안내나 자동 배치 결과가 덮지 못하게 한다.</summary>
+        public string DiagnosticNotice = "";
+
         /// <summary>보여주는 계획이 지금 가방보다 낡았는가. 다시 푸는 동안 직전 계획을 그대로 둔다.</summary>
         public bool Stale;
 
@@ -73,6 +76,7 @@ namespace SephPlanner.Plugin.Ui
         private readonly object _values;
         private readonly object _notes;
         private readonly string _hint;
+        private readonly string _diagnosticNotice;
         private readonly string _reason;
         private readonly string _previewKey;
         private readonly PlanVerificationStatus _verification;
@@ -97,6 +101,7 @@ namespace SephPlanner.Plugin.Ui
             _values = frame.Values;
             _notes = frame.Notes;
             _hint = frame.Hint;
+            _diagnosticNotice = frame.DiagnosticNotice;
             _reason = frame.RuntimeVerificationReason;
             _previewKey = frame.PreviewKey;
             _verification = frame.RuntimeVerification;
@@ -141,6 +146,7 @@ namespace SephPlanner.Plugin.Ui
             _adviceBusy == other._adviceBusy &&
             _adviceFailed == other._adviceFailed &&
             string.Equals(_hint, other._hint, StringComparison.Ordinal) &&
+            string.Equals(_diagnosticNotice, other._diagnosticNotice, StringComparison.Ordinal) &&
             string.Equals(_reason, other._reason, StringComparison.Ordinal) &&
             string.Equals(_previewKey, other._previewKey, StringComparison.Ordinal);
     }

@@ -86,6 +86,8 @@ namespace SephPlanner.Plugin.Ui
         private float _base;
 
         private TextMeshProUGUI _hint;
+        private TextMeshProUGUI _diagnostic;
+        private LayoutElement _diagnosticSize;
         private LayoutElement _hintSize;
         private LayoutElement _chipSize;
         private TextMeshProUGUI _score;
@@ -352,6 +354,8 @@ namespace SephPlanner.Plugin.Ui
             // 통째로 사라져, 누를 것이 없는 화면에서 조작을 알 길이 없어진다.
             _hint = Widgets.Paragraph("Hint", parent, _skin, S(0.75f), NativeSkin.TextDim);
             _hintSize = Widgets.Fixed(_hint.rectTransform, S(1f));
+            _diagnostic = Widgets.Paragraph("Diagnostic", parent, _skin, S(0.75f), NativeSkin.Text);
+            _diagnosticSize = Widgets.Fixed(_diagnostic.rectTransform, S(1f));
         }
 
         private void BuildGrid(RectTransform parent)
@@ -435,6 +439,7 @@ namespace SephPlanner.Plugin.Ui
             Widgets.FitHeight(_waiting, _waitingSize, _compactInner);
             Widgets.SetActive(_gain, false);
             Widgets.SetActive(_hint, false);
+            Widgets.SetActive(_diagnostic, false);
             Widgets.SetActive(_nextMove, false);
             Widgets.SetActive(_waiting, message.Length > 0);
             Widgets.SetActive(_notice, false);
@@ -485,6 +490,9 @@ namespace SephPlanner.Plugin.Ui
             _hint.color = frame.HintIsPreview ? NativeSkin.Mint : NativeSkin.TextDim;
             Widgets.FitHeight(_hint, _hintSize, inner);
             Widgets.SetActive(_hint, frame.Hint.Length > 0);
+            _diagnostic.text = frame.DiagnosticNotice;
+            Widgets.FitHeight(_diagnostic, _diagnosticSize, inner);
+            Widgets.SetActive(_diagnostic, frame.DiagnosticNotice.Length > 0);
             Widgets.SetActive(_waiting, false);
 
             _hover.Clear();
