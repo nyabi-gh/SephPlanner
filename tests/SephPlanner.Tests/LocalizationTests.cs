@@ -199,4 +199,41 @@ public sealed class LocalizationTests
     [InlineData("", Language.English)]
     public void GameLanguagesMapToOurs(string code, Language expected) =>
         Assert.Equal(expected, Localization.FromGame(code));
+
+    [Fact]
+    public async Task LocalizationScopeIsolatesConcurrentTasks()
+    {
+        using var outer = Localization.Scope(Language.Korean);
+        var tasks = new[]
+        {
+            Task.Run(async () =>
+            {
+                using var _ = Localization.Scope(Language.English);
+                await Task.Delay(10);
+                Assert.Equal(Language.English, Localization.Current);
+                Assert.Equal("Auto-place", Localization.Tr("자동 배치"));
+            }),
+            Task.Run(async () =>
+            {
+                using var _ = Localization.Scope(Language.Japanese);
+                await Task.Delay(10);
+                Assert.Equal(Language.Japanese, Localization.Current);
+                Assert.Equal("自動配置", Localization.Tr("자동 배치"));
+            }),
+        };
+        await Task.WhenAll(tasks);
+        Assert.Equal(Language.Korean, Localization.Current);
+    }
+
+    [Fact]
+    public void LocalizationUseRespectsActiveScope()
+    {
+        using var outer = Localization.Scope(Language.English);
+        Assert.Equal(Language.English, Localization.Current);
+        using (Localization.Use(Language.Japanese))
+        {
+            Assert.Equal(Language.Japanese, Localization.Current);
+        }
+        Assert.Equal(Language.English, Localization.Current);
+    }
 }

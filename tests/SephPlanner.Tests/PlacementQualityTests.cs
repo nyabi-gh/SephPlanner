@@ -78,4 +78,44 @@ public class PlacementQualityTests
         retentionFailures: (int)tier[0], activationFailures: (int)tier[5], holdFailures: (int)tier[1],
         comboMatches: (int)tier[3], comboProgress: tier[4], supportMatches: (int)tier[2], value: tier[6],
         unsafeEmpty: (int)tier[7], waste: (int)tier[8], familiarity: tier[9], scoreStep: Step);
+
+    [Fact]
+    public void PlacementQualityHandlesExtremeDoublesWithoutOverflow()
+    {
+        var low = new PlacementQuality(0, 0, 0, 0, double.MinValue, 0, 0, 0, 0, 0, 0);
+        var mid = new PlacementQuality(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        var high = new PlacementQuality(0, 0, 0, 0, double.MaxValue, 0, 0, 0, 0, 0, 0);
+
+        Assert.True(low.CompareTo(mid) < 0);
+        Assert.True(mid.CompareTo(high) < 0);
+        Assert.True(low.CompareTo(high) < 0);
+        Assert.True(high.CompareTo(low) > 0);
+        Assert.Equal(0, high.CompareTo(high));
+    }
+
+    [Fact]
+    public void PlacementQualityCompareToIsStrictlyTransitiveNearTolerance()
+    {
+        var step = PlacementQuality.Tolerance * 0.6;
+        var items = Enumerable.Range(0, 20)
+            .Select(i => new PlacementQuality(0, 0, 0, 0, i * step, 0, 10.0, 0, 0, i * step, 0.05))
+            .ToList();
+
+        for (var i = 0; i < items.Count; i++)
+        {
+            for (var j = 0; j < items.Count; j++)
+            {
+                Assert.Equal(items[i].CompareTo(items[j]), -items[j].CompareTo(items[i]));
+                for (var k = 0; k < items.Count; k++)
+                {
+                    var ab = items[i].CompareTo(items[j]);
+                    var bc = items[j].CompareTo(items[k]);
+                    var ac = items[i].CompareTo(items[k]);
+                    if (ab == 0 && bc == 0) Assert.Equal(0, ac);
+                    if (ab > 0 && bc >= 0) Assert.True(ac > 0);
+                    if (ab < 0 && bc <= 0) Assert.True(ac < 0);
+                }
+            }
+        }
+    }
 }

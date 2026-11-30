@@ -101,4 +101,38 @@ public class HungarianAssignmentTests
         }
         return best;
     }
+
+    [Fact]
+    public void HungarianAssignmentRejectsNaNAndInfinityInsteadOfLoopingForever()
+    {
+        var nan = new double[,] { { double.NaN, 1.0 }, { 2.0, 3.0 } };
+        Assert.Throws<InvalidOperationException>(() => HungarianAssignment.Solve(nan, out _));
+
+        var posInf = new double[,] { { double.PositiveInfinity, 1.0 }, { 2.0, 3.0 } };
+        Assert.Throws<InvalidOperationException>(() => HungarianAssignment.Solve(posInf, out _));
+
+        var negInf = new double[,] { { double.NegativeInfinity, 1.0 }, { 2.0, 3.0 } };
+        Assert.Throws<InvalidOperationException>(() => HungarianAssignment.Solve(negInf, out _));
+    }
+
+    /// <summary>입력은 유한해도 전위가 넘칠 만큼 크면, 멈추지 않고 온전한 배정을 내거나 거절해야 한다.</summary>
+    [Theory]
+    [InlineData(1e308)]
+    [InlineData(1.7e308)]
+    public void HungarianAssignmentWithHugeFiniteCostsEndsWithAWholeAssignmentOrRejects(double big)
+    {
+        var random = new Random(1);
+        for (var trial = 0; trial < 200; trial++)
+        {
+            var cost = new double[4, 5];
+            for (var row = 0; row < 4; row++)
+                for (var column = 0; column < 5; column++)
+                    cost[row, column] = random.Next(3) == 0 ? (random.Next(2) == 0 ? big : -big) : random.NextDouble();
+            int[] assignment;
+            try { assignment = HungarianAssignment.Solve(cost, out _); }
+            catch (InvalidOperationException) { continue; }
+            Assert.All(assignment, column => Assert.InRange(column, 0, 4));
+            Assert.Equal(assignment.Length, assignment.Distinct().Count());
+        }
+    }
 }

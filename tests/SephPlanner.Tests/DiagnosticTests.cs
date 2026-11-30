@@ -2,10 +2,12 @@ using System.IO.Compression;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using SephPlanner.Core.Extensions;
 using SephPlanner.Core.Model;
 using SephPlanner.Core.Planning;
 using SephPlanner.Core.Runtime;
 using SephPlanner.Core.Tablets;
+using SephPlanner.Diagnostics;
 using SephPlanner.Plugin;
 using SephPlanner.Plugin.Net;
 
@@ -518,6 +520,187 @@ public sealed class DiagnosticTests
         await entered.Task;
         cancellation.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => send);
+    }
+
+    // 게임 1.1.4 의 실제 카탈로그 세대(카탈로그 29, 2026-11-20 macOS)의 charms·tablets·combos.json 크기 합. 정의 수는 314·70·20 이다.
+    private const int RealCatalogBytes = 548_438 + 18_332 + 12_277;
+
+    [Fact]
+    public async Task AutomaticDiagnosticWithARealSizedCatalogReachesTheServer()
+    {
+        var catalog = new Catalog(
+            Enumerable.Range(0, 70).Select(i => new TabletDefinition { Id = "Tablet" + i, EntityId = 5000 + i }),
+            Enumerable.Range(0, 314).Select(i => new CharmDefinition
+            {
+                Id = "Charm" + i,
+                EntityId = 1000 + i,
+                EffectLines = Enumerable.Range(0, 3).Select(line => $"효과 {line}: " + new string('가', 300)).ToList(),
+            }),
+            Enumerable.Range(0, 20).Select(i => new ComboDefinition { Id = "Combo" + i }));
+        var failure = new PlanFailure
+        {
+            Stage = "placement",
+            Snapshot = new GameSnapshot(),
+            Preferences = ReplayPreferences.From(PlanPreferences.None),
+            CatalogGeneration = "test",
+            Catalog = catalog,
+        };
+        // Plugin.Diagnostics 의 TryQueueAutomaticDiagnostic 이 짓는 것과 같은 모양이다. 0.6.7 도 같은 모양을 보낸다.
+        var incident = new
+        {
+            Trigger = "automatic",
+            failure.Stage,
+            failure.OccurredUtc,
+            Detail = "계산 실패",
+            FailedInput = new
+            {
+                failure.Snapshot,
+                failure.Preferences,
+                failure.CatalogGeneration,
+                Catalog = catalog.Export(),
+                failure.PreviousTargets,
+            },
+        };
+
+        using var directory = new DiagnosticTestDirectory();
+        var capture = new DiagnosticCapture(new DiagnosticText(), _ => { }, directory.Path);
+        capture.Finish("test", failure.Preferences, incident: incident);
+        Assert.True(Encoding.UTF8.GetByteCount(capture.Files["report.json"]) >= RealCatalogBytes);
+
+        var archive = DiagnosticArchive.Create(capture.Files);
+        using var storage = new DiagnosticTestDirectory();
+        using var store = new DiagnosticStore(new DiagnosticServerOptions { StorageDirectory = storage.Path });
+        using (var input = new MemoryStream(archive))
+            Assert.Equal(DiagnosticSaveResult.Created,
+                await store.SaveAsync(capture.Id, DiagnosticArchive.Hash(archive), input, "127.0.0.1", CancellationToken.None));
+        Assert.Equal(capture.Id.ToString("N"), Assert.Single(await store.ListAsync(0, CancellationToken.None)).ReportId);
+    }
+
+    [Fact]
+    public void DiagnosticTextRedactsQueryTokensAndMacUsersWithSpaces()
+    {
+        var text = new DiagnosticText();
+        var redacted = text.Redact("GET https://example.test/api?token=secret123&x=1 /Users/Jane Doe/Library/Logs/Player.log");
+        Assert.DoesNotContain("secret123", redacted);
+        Assert.DoesNotContain("Jane Doe", redacted);
+        Assert.Contains("?token=<가림>", redacted);
+        Assert.Contains("<사용자 폴더>", redacted);
+    }
+
+    [Fact]
+    public void DiagnosticTextDoesNotOverRedactPlainProseOrLowercaseRoutes()
+    {
+        var text = new DiagnosticText();
+        Assert.Equal("<사용자 폴더> failed to load", text.Redact("/Users/alice failed to load"));
+        Assert.Equal("GET /users/profile failed", text.Redact("GET /users/profile failed"));
+    }
+
+    [Fact]
+    public void DiagnosticCaptureRedactsReplayFreeTextBeforeHashingAndExtensions()
+    {
+        using var directory = new DiagnosticTestDirectory();
+        var log = new DiagnosticText();
+        var capture = new DiagnosticCapture(log, _ => { }, directory.Path);
+        List<ExtensionStamp> Stamps() => new()
+        {
+            new()
+            {
+                Id = "ext",
+                Version = "1.0",
+                Notes = new ExtensionNotes
+                {
+                    Lines = { @"C:\Users\SecretUser\note", "api_key=abc123" },
+                    Candidates = { [1] = new CandidateNote { Tag = "tag", Description = "https://x.test?token=tok888" } },
+                },
+            },
+        };
+        // 게임 자료의 글은 가림 규칙에 걸리더라도 그대로 가야 한다 - 재현 입력이 바뀌면 지문 검증이 깨진다.
+        var replay = new PlanReplay
+        {
+            LatestError = "failed at /home/hong/x",
+            Extensions = Stamps(),
+            Catalog = new ReplayCatalog { Charms = new List<CharmDefinition> { new() { EffectLines = { "see /home/user" } } } },
+            Preferences = new ReplayPreferences
+            {
+                CharmValues = new CharmValueFile
+                {
+                    Charms =
+                    {
+                        new() { Id = "Charm", Tier = 3, Note = "password: hunter2", Sources = { "https://x.test?token=tok777" }, Tags = { "/Users/SecretUser/t" } },
+                    },
+                },
+            },
+        };
+        var original = Path.Combine(directory.Path, "original.replay");
+        PlanReplayFile.Write(original, Newtonsoft.Json.JsonConvert.SerializeObject(replay, Newtonsoft.Json.Formatting.Indented));
+        capture.Collect("plan.replay", () => capture.WriteReplayCopy(replay, original));
+        capture.Finish("test", ReplayPreferences.From(PlanPreferences.None), extensions: Stamps());
+
+        var sent = Path.Combine(directory.Path, "sent.replay");
+        File.WriteAllText(sent, capture.Files["plan.replay"]);
+        var body = PlanReplayFile.Read(sent);
+        Assert.DoesNotContain("hong", body);
+        Assert.DoesNotContain("SecretUser", body);
+        Assert.DoesNotContain("abc123", body);
+        Assert.DoesNotContain("tok888", body);
+        Assert.DoesNotContain("hunter2", body);
+        Assert.DoesNotContain("tok777", body);
+        Assert.Contains("see /home/user", body);
+        Assert.DoesNotContain("SecretUser", capture.Files["report.json"]);
+        Assert.DoesNotContain("tok888", capture.Files["report.json"]);
+    }
+
+    [Fact]
+    public void DiagnosticCaptureCopiesAReplayWithNothingToRedact()
+    {
+        using var directory = new DiagnosticTestDirectory();
+        var capture = new DiagnosticCapture(new DiagnosticText(), _ => { }, directory.Path);
+        var original = Path.Combine(directory.Path, "original.replay");
+        var replay = new PlanReplay { LatestError = "계산 실패" };
+        PlanReplayFile.Write(original, Newtonsoft.Json.JsonConvert.SerializeObject(replay, Newtonsoft.Json.Formatting.Indented));
+        capture.Collect("plan.replay", () => capture.WriteReplayCopy(replay, original));
+        Assert.Equal(File.ReadAllText(original), capture.Files["plan.replay"]);
+    }
+
+    [Fact]
+    public async Task AutomaticUploadClientValidatesAutomaticConsentKeyDirectly()
+    {
+        using var client = new DiagnosticUploadClient(new StubHandler());
+        var id = Guid.NewGuid();
+        var archive = DiagnosticArchive.Create(new Dictionary<string, string> { ["report.json"] = "{}" });
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            client.SendAutomaticAsync(DiagnosticUploadClient.DefaultEndpointUri, DiagnosticUploadClient.DefaultConsentKey, id, archive, CancellationToken.None));
+
+        var receipt = await client.SendAutomaticAsync(
+            DiagnosticUploadClient.DefaultEndpointUri, AutomaticDiagnosticPolicy.DefaultConsentKey, id, archive, CancellationToken.None);
+        Assert.Equal(id.ToString("N"), receipt);
+    }
+
+    [Fact]
+    public void AutomaticPolicyCanAcceptDoesNotConsumeThrottleOrSessionBudget()
+    {
+        var now = TimeSpan.Zero;
+        var throttle = new DiagnosticUploadThrottle(TimeSpan.FromMinutes(1), () => now);
+        var policy = new AutomaticDiagnosticPolicy();
+
+        Assert.True(policy.CanAccept("stage|error", throttle, out var later));
+        Assert.False(later);
+        Assert.True(throttle.Ready);
+        Assert.True(policy.TryAccept("stage|error", throttle, out _));
+        Assert.False(throttle.Ready);
+    }
+
+    private sealed class StubHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var id = request.Headers.GetValues("X-SephPlanner-Report-Id").Single();
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Created)
+            {
+                Content = new StringContent(id, Encoding.ASCII, "text/plain"),
+            });
+        }
     }
 }
 

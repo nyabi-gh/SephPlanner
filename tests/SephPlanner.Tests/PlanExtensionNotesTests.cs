@@ -310,4 +310,54 @@ public class PlanExtensionNotesTests
         Assert.True(group.Disabled);
         Assert.Single(warnings);
     }
+
+    [Fact]
+    public void PlanExtensionsIsolateSnapshotMutationsAndClampNoteLengths()
+    {
+        var registry = new ExtensionRegistry();
+        var mutator = new MutatingExtension();
+        registry.Register(mutator);
+
+        var snapshot = new GameSnapshot { Inventory = new InventoryState { Width = 4, Height = 4, Storage = 16 } };
+        snapshot.Inventory.Items.Add(new PlacedItem { DefinitionId = 1, InstanceId = 1 });
+        snapshot.Offers.Add(new OfferedItem { DefinitionId = 1 });
+
+        registry.Overlay(snapshot, CharmValueBook.Empty, _ => { });
+        Assert.Single(snapshot.Inventory.Items);
+
+        var notes = registry.Notes(snapshot, new ExtensionNoteContext(false, Array.Empty<string>()), _ => { });
+        Assert.Single(notes.Lines);
+        Assert.True(notes.Lines[0].Length <= ExtensionRegistry.MaxLineLength);
+        var candidate = notes.Candidate(1);
+        Assert.NotNull(candidate);
+        Assert.True(candidate!.Description.Length <= ExtensionRegistry.MaxDescriptionLength);
+    }
+
+    private sealed class MutatingExtension : IPlanExtension, IPlanExtensionNotes
+    {
+        public string Id => "mutator";
+
+        public CharmValueFile? Values(GameSnapshot snapshot)
+        {
+            snapshot.Inventory?.Items.Clear();
+            return null;
+        }
+
+        public ExtensionNotes? Notes(GameSnapshot snapshot, ExtensionNoteContext context)
+        {
+            snapshot.Inventory?.Items.Clear();
+            return new ExtensionNotes
+            {
+                Lines = { new string('a', ExtensionRegistry.MaxLineLength + 50) },
+                Candidates =
+                {
+                    [1] = new CandidateNote
+                    {
+                        Tag = "tag",
+                        Description = new string('b', ExtensionRegistry.MaxDescriptionLength + 50),
+                    },
+                },
+            };
+        }
+    }
 }

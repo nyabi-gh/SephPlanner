@@ -139,4 +139,31 @@ public class ApplyPlanValidatorTests
 
     private static string? Validate(ApplyPlanCommand command, IReadOnlyCollection<LivePlanItem> items) =>
         ApplyPlanValidator.Validate(command, items, width: 6, height: 7, storage: 6)?.Korean;
+
+    [Fact]
+    public void ApplyPlanValidatorRejectsMovingImmovableItems()
+    {
+        var command = new ApplyPlanCommand
+        {
+            ExpectedWidth = 3,
+            ExpectedHeight = 3,
+            ExpectedStorage = 9,
+            Targets =
+            {
+                new PlanTarget
+                {
+                    InstanceId = -1,
+                    From = new GridPos(0, 0),
+                    To = new GridPos(1, 0),
+                    Immovable = true,
+                },
+            },
+        };
+        var live = new[]
+        {
+            new LivePlanItem { InstanceId = -1, Position = new GridPos(0, 0) },
+        };
+        var error = ApplyPlanValidator.Validate(command, live, 3, 3, 9);
+        Assert.NotNull(error);
+    }
 }

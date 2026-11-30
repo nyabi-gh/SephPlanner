@@ -154,4 +154,20 @@ public class CatalogBundleStoreTests : IDisposable
         if (Directory.Exists(_directory)) Directory.Delete(_directory, recursive: true);
         GC.SuppressFinalize(this);
     }
+
+    [Fact]
+    public void CatalogBundleStoreWriteAtomicHandlesRelativeFilePath()
+    {
+        var relative = "sephplanner-atomic-" + Guid.NewGuid().ToString("N") + ".tmp";
+        var fullPath = Path.GetFullPath(relative);
+        try
+        {
+            CatalogBundleStore.WriteAtomic(relative, "ok");
+            Assert.Equal("ok", File.ReadAllText(fullPath));
+        }
+        finally
+        {
+            if (File.Exists(fullPath)) File.Delete(fullPath);
+        }
+    }
 }
