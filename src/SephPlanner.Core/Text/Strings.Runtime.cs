@@ -107,7 +107,6 @@ namespace SephPlanner.Core.Text
             new Entry("화면 표시", "Display", "画面表示", "画面显示", "畫面顯示"),
             new Entry("기타", "Other", "その他", "其他", "其他"),
             new Entry("진단 설명 파일이 없습니다.", "The diagnostic description file is missing.", "診断の説明ファイルがありません。", "缺少诊断说明文件。", "缺少診斷說明檔案。"),
-            new Entry("진단 설명 파일이 전송 크기 제한을 넘었습니다.", "The diagnostic description file exceeds the upload size limit.", "診断の説明ファイルが送信サイズの上限を超えました。", "诊断说明文件超出了上传大小限制。", "診斷說明檔案超出了上傳大小限制。"),
             new Entry("허용하지 않는 진단 파일입니다.", "This diagnostic file is not allowed.", "許可されていない診断ファイルです。", "不允许的诊断文件。", "不允許的診斷檔案。"),
             new Entry("진단 자료가 전송 크기 제한을 넘었습니다.", "The diagnostic data exceeds the upload size limit.", "診断データが送信サイズの上限を超えました。", "诊断数据超出了上传大小限制。", "診斷資料超出了上傳大小限制。"),
             new Entry("압축한 진단 자료가 전송 크기 제한을 넘었습니다.", "The compressed diagnostic data exceeds the upload size limit.", "圧縮した診断データが送信サイズの上限を超えました。", "压缩后的诊断数据超出了上传大小限制。", "壓縮後的診斷資料超出了上傳大小限制。"),

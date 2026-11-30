@@ -8,6 +8,7 @@ using SephPlanner.Core.Planning;
 using SephPlanner.Core.Runtime;
 using SephPlanner.Core.Solver;
 using SephPlanner.Core.Text;
+using SephPlanner.Diagnostics;
 using SephPlanner.Plugin;
 using SephPlanner.Plugin.Net;
 
@@ -15,24 +16,58 @@ namespace SephPlanner.Tests;
 
 public sealed class SecurityAndQualityRegressionTests
 {
-    [Fact]
-    public void DiagnosticArchiveRejectsOversizedReportJson()
-    {
-        var oversized = new string('x', DiagnosticArchive.MaximumReportBytes + 1);
-        Assert.Throws<InvalidDataException>(() =>
-            DiagnosticArchive.Create(new Dictionary<string, string> { ["report.json"] = oversized }));
+    // 게임 1.1.4 의 실제 카탈로그 세대(카탈로그 29, 2026-11-20 macOS)의 charms·tablets·combos.json 크기 합. 정의 수는 314·70·20 이다.
+    private const int RealCatalogBytes = 548_438 + 18_332 + 12_277;
 
-        using var stream = new MemoryStream();
-        using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, true))
-        using (var entry = zip.CreateEntry("report.json", CompressionLevel.Optimal).Open())
+    [Fact]
+    public async Task AutomaticDiagnosticWithARealSizedCatalogReachesTheServer()
+    {
+        var catalog = new Catalog(
+            Enumerable.Range(0, 70).Select(i => new TabletDefinition { Id = "Tablet" + i, EntityId = 5000 + i }),
+            Enumerable.Range(0, 314).Select(i => new CharmDefinition
+            {
+                Id = "Charm" + i,
+                EntityId = 1000 + i,
+                EffectLines = Enumerable.Range(0, 3).Select(line => $"효과 {line}: " + new string('가', 300)).ToList(),
+            }),
+            Enumerable.Range(0, 20).Select(i => new ComboDefinition { Id = "Combo" + i }));
+        var failure = new PlanFailure
         {
-            var bytes = Encoding.UTF8.GetBytes(oversized);
-            entry.Write(bytes, 0, bytes.Length);
-        }
-        stream.Position = 0;
-        Assert.Throws<InvalidDataException>(() => DiagnosticArchive.ReadEntries(stream));
-        stream.Position = 0;
-        Assert.Throws<InvalidDataException>(() => DiagnosticArchive.ReadReport(stream));
+            Stage = "placement",
+            Snapshot = new GameSnapshot(),
+            Preferences = ReplayPreferences.From(PlanPreferences.None),
+            CatalogGeneration = "test",
+            Catalog = catalog,
+        };
+        // Plugin.Diagnostics 의 TryQueueAutomaticDiagnostic 이 짓는 것과 같은 모양이다. 0.6.7 도 같은 모양을 보낸다.
+        var incident = new
+        {
+            Trigger = "automatic",
+            failure.Stage,
+            failure.OccurredUtc,
+            Detail = "계산 실패",
+            FailedInput = new
+            {
+                failure.Snapshot,
+                failure.Preferences,
+                failure.CatalogGeneration,
+                Catalog = catalog.Export(),
+                failure.PreviousTargets,
+            },
+        };
+
+        using var directory = new DiagnosticTestDirectory();
+        var capture = new DiagnosticCapture(new DiagnosticText(), _ => { }, directory.Path);
+        capture.Finish("test", failure.Preferences, incident: incident);
+        Assert.True(Encoding.UTF8.GetByteCount(capture.Files["report.json"]) >= RealCatalogBytes);
+
+        var archive = DiagnosticArchive.Create(capture.Files);
+        using var storage = new DiagnosticTestDirectory();
+        using var store = new DiagnosticStore(new DiagnosticServerOptions { StorageDirectory = storage.Path });
+        using (var input = new MemoryStream(archive))
+            Assert.Equal(DiagnosticSaveResult.Created,
+                await store.SaveAsync(capture.Id, DiagnosticArchive.Hash(archive), input, "127.0.0.1", CancellationToken.None));
+        Assert.Equal(capture.Id.ToString("N"), Assert.Single(await store.ListAsync(0, CancellationToken.None)).ReportId);
     }
 
     [Fact]

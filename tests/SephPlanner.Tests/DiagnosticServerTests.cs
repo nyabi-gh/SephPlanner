@@ -142,22 +142,9 @@ public sealed class DiagnosticServerTests
     }
 
     [Fact]
-    public async Task OversizedReportJsonAndExcessAdminRequestsAreRejected()
+    public async Task ExcessAdminRequestsAreRejected()
     {
         await using var server = await DiagnosticTestServer.StartAsync(options => options.AdminRequestsPerMinute = 2);
-        var id = Guid.NewGuid();
-        var oversizedReport = new System.Text.StringBuilder($"{{\"Version\":{DiagnosticArchive.SchemaVersion},\"ReportId\":\"{id:N}\",\"Pad\":\"");
-        oversizedReport.Append('a', DiagnosticArchive.MaximumReportBytes + 1024);
-        oversizedReport.Append("\"}");
-        using var raw = new MemoryStream();
-        using (var zip = new ZipArchive(raw, ZipArchiveMode.Create, true))
-        using (var entry = zip.CreateEntry("report.json", CompressionLevel.Optimal).Open())
-        using (var writer = new StreamWriter(entry))
-            writer.Write(oversizedReport.ToString());
-        using (var rejected = await server.Upload(id, raw.ToArray()))
-            Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
-        Assert.Empty(Directory.GetFiles(server.Options.StorageDirectory));
-
         server.Authorize();
         using (var first = await server.Client.GetAsync("/admin/reports")) Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         using (var second = await server.Client.GetAsync("/admin/reports")) Assert.Equal(HttpStatusCode.OK, second.StatusCode);

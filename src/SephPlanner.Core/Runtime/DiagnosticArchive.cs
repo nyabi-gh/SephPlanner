@@ -15,7 +15,6 @@ namespace SephPlanner.Core.Runtime
         // 초기 운영 제한값이며 실측 최대 크기는 아니다. 서버에서는 더 낮은 운영 상한을 적용할 수 있다.
         public const int MaximumArchiveBytes = 8 * 1024 * 1024;
         public const int MaximumExpandedBytes = 16 * 1024 * 1024;
-        public const int MaximumReportBytes = 128 * 1024;
         public const int MaximumLogBytes = 256 * 1024;
         public const int MaximumGameLogBytes = 64 * 1024;
         private const int MaximumInitialBufferBytes = 65536;
@@ -34,8 +33,6 @@ namespace SephPlanner.Core.Runtime
                 {
                     if (!Names.Contains(file.Key)) throw new Phrase("허용하지 않는 진단 파일입니다.").As(message => new InvalidDataException(message));
                     var bytes = Encoding.UTF8.GetBytes(file.Value);
-                    if (file.Key == "report.json" && bytes.Length > MaximumReportBytes)
-                        throw new Phrase("진단 설명 파일이 전송 크기 제한을 넘었습니다.").As(message => new InvalidDataException(message));
                     total += bytes.Length;
                     if (total > MaximumExpandedBytes) throw new Phrase("진단 자료가 전송 크기 제한을 넘었습니다.").As(message => new InvalidDataException(message));
                     using var stream = archive.CreateEntry(file.Key, CompressionLevel.Optimal).Open();
@@ -66,10 +63,7 @@ namespace SephPlanner.Core.Runtime
             {
                 if (!Names.Contains(entry.FullName) || files.ContainsKey(entry.FullName))
                     throw new InvalidDataException("중복되거나 허용하지 않는 진단 파일입니다.");
-                var limit = entry.FullName == "report.json"
-                    ? Math.Min(MaximumExpandedBytes - total, MaximumReportBytes)
-                    : MaximumExpandedBytes - total;
-                var content = Expand(entry, limit);
+                var content = Expand(entry, MaximumExpandedBytes - total);
                 total += content.Length;
                 Strict.GetCharCount(content);
                 files.Add(entry.FullName, content);
@@ -87,7 +81,7 @@ namespace SephPlanner.Core.Runtime
             if (!input.CanSeek || input.Length > MaximumArchiveBytes) throw new InvalidDataException("진단 압축 파일 크기가 올바르지 않습니다.");
             using var archive = new ZipArchive(input, ZipArchiveMode.Read, true);
             var entry = archive.GetEntry("report.json") ?? throw new InvalidDataException("진단 설명 파일이 없습니다.");
-            var content = Expand(entry, MaximumReportBytes);
+            var content = Expand(entry, MaximumExpandedBytes);
             Strict.GetCharCount(content);
             return content;
         }
