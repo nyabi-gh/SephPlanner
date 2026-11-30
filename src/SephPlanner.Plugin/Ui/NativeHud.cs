@@ -925,8 +925,10 @@ namespace SephPlanner.Plugin.Ui
                 // 꼬리표의 열쇠는 아티팩트 정의 번호다. 석판 번호와 겹칠 수 있어 아티팩트에만 붙인다.
                 var note = charm != null ? frame.Notes.Candidate(advice.Candidate.DefinitionId) : null;
                 var picked = previewed != null && previewed.Key == advice.Key;
+                // 빌드에 맞는 후보는 색만으로 가르지 않는다. 제2색맹에서는 그 색과 보통 글자가 거의 같다.
+                var matches = advice.MatchesPriority || advice.MatchesPreset;
                 var row = _offers.Add(
-                    (picked ? "> " : "") + advice.Candidate.Name, Detail(advice, note),
+                    (picked ? "> " : "") + (matches ? "● " : "") + advice.Candidate.Name, Detail(advice, note),
                     picked ? NativeSkin.GoldEdge : NameTone(advice));
                 var gold = frame.Gold;
                 var values = frame.Values;
@@ -991,9 +993,9 @@ namespace SephPlanner.Plugin.Ui
 
             if (advice.Candidate.Price > 0)
             {
-                parts.Append(Tint(
-                    Tr("{0}골드", advice.Candidate.Price),
-                    advice.Affordable ? NativeSkin.TextDim : NativeSkin.Bad)).Append("  ");
+                parts.Append(advice.Affordable
+                    ? Tint(Tr("{0}골드", advice.Candidate.Price), NativeSkin.TextDim)
+                    : Tint(Tr("{0}골드", advice.Candidate.Price) + " " + Tr("부족"), NativeSkin.Bad)).Append("  ");
             }
 
             // 순위는 다음 칸이 열린 판의 값으로 세우므로, 그것이 지금 값과 다르면 적어 준다.
@@ -1085,6 +1087,7 @@ namespace SephPlanner.Plugin.Ui
                 var soonTag = Explain.SoonTag(advice.Gain, advice.SoonGain);
                 var row = _mixes.Add(
                     name,
+                    (advice.Affordable ? "" : Tint(Tr("골드 부족"), NativeSkin.Bad) + "  ") +
                     RotationTag(advice) +
                     (soonTag.Length > 0 ? Tint(soonTag, NativeSkin.Mint) + "  " : "") +
                     Tint($"{advice.Gain:+0.#;-0.#;0}",

@@ -107,6 +107,8 @@ namespace SephPlanner.Core.Text
             new Entry("배치 못 찾음", "No layout found", "配置なし", "未找到布局", "未找到佈局"),
             new Entry("빌드", "Build", "ビルド", "构筑", "構築"),
             new Entry("{0}골드", "{0} Gold", "{0}ゴールド", "{0}金币", "{0}葉子"),
+            new Entry("부족", "short", "不足", "不足", "不足"),
+            new Entry("골드 부족", "Not enough gold", "ゴールド不足", "金币不足", "葉子不足"),
 
             new Entry("제외 후 재배치 +{0:0.#}", "Remove & re-place +{0:0.#}", "外して再配置 +{0:0.#}", "移除后重新布局 +{0:0.#}", "移除後重新佈局 +{0:0.#}"),
             new Entry("현재 위치: {0}열 {1}행", "Position: column {0}, row {1}", "現在位置：{0}列 {1}行", "当前位置：第{0}列 第{1}行", "目前位置：第{0}欄 第{1}列"),
