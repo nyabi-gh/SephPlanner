@@ -109,6 +109,7 @@ namespace SephPlanner.Plugin.Ui
         private Section _enchants;
         private Section _discards;
         private TextMeshProUGUI _offerNotice;
+        private LayoutElement _offerNoticeSize;
         private TextMeshProUGUI _chips;
         private RectTransform _extensionBlock;
         private readonly List<TextMeshProUGUI> _extensionLines = new List<TextMeshProUGUI>();
@@ -384,7 +385,9 @@ namespace SephPlanner.Plugin.Ui
 
             // 순위를 그대로 믿으면 안 된다는 것은 늘 보여야 한다. 머리글 바로 밑이라야 목록을
             // 읽기 전에 눈에 들어온다.
-            _offerNotice = Line(_offers.Body, S(0.75f), NativeSkin.TextDim);
+            // 접히는 문단이다. 한국어·일본어의 "충분히 비교하지 못한" 안내는 한 줄을 넘는다.
+            _offerNotice = Widgets.Paragraph("OfferNotice", _offers.Body, _skin, S(0.75f), NativeSkin.TextDim);
+            _offerNoticeSize = Widgets.Fixed(_offerNotice.rectTransform, S(1.05f));
             _offerNotice.transform.SetSiblingIndex(1);
         }
 
@@ -938,6 +941,7 @@ namespace SephPlanner.Plugin.Ui
                 : guessed > 0
                     ? Tr("효과를 충분히 비교하지 못한 아이템이 있습니다. 실제 체감도 함께 고려하세요.")
                     : Tr("순위는 참고용입니다.");
+            Widgets.FitHeight(_offerNotice, _offerNoticeSize, _inner);
             var noticed = plan.Offers.Count > 0 || pending || failed;
             Widgets.SetActive(_offerNotice, noticed);
             // 안내는 칸 안에 있다. 줄이 하나도 없으면 End 가 칸째 끄므로 안내만 켜서는 보이지 않는다.

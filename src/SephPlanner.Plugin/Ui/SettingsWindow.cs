@@ -148,7 +148,7 @@ namespace SephPlanner.Plugin.Ui
                 var label = Widgets.Label("Label", line, Skin, S(0.85f), NativeSkin.Text);
                 label.text = option.Label;
                 Widgets.Fixed(label.rectTransform, S(1.5f)).flexibleWidth = 1;
-                var value = Button(line, "", 11.5f, () => BeginCapture(option));
+                var value = Button(line, "", 14f, () => BeginCapture(option));
                 value.fontSize = S(0.8f);
                 Button(line, Tr("해제"), 3.5f, () => Unbind(option));
                 Button(line, Tr("기본값"), 4.5f, () => Change(option, option.Reset));

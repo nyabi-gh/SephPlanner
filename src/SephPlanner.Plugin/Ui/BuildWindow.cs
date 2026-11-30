@@ -69,6 +69,7 @@ namespace SephPlanner.Plugin.Ui
         private TextMeshProUGUI _presetButton;
         private TextMeshProUGUI _presetClear;
         private TextMeshProUGUI _presetStatus;
+        private LayoutElement _presetStatusSize;
         private TextMeshProUGUI _comboTab;
         private TextMeshProUGUI _charmTab;
         private TextMeshProUGUI _note;
@@ -138,8 +139,9 @@ namespace SephPlanner.Plugin.Ui
             reset.text = Tr("빌드 지정 초기화");
             Widgets.Fixed(reset.rectTransform, S(1.4f), S(9f));
 
-            _presetStatus = Widgets.Label("PresetStatus", content, Skin, S(0.75f), NativeSkin.TextDim);
-            Widgets.Fixed(_presetStatus.rectTransform, S(1.1f));
+            // 접히는 문단이다. 영어의 저장·읽기 실패 문장은 한 줄을 넘는다.
+            _presetStatus = Widgets.Paragraph("PresetStatus", content, Skin, S(0.75f), NativeSkin.TextDim);
+            _presetStatusSize = Widgets.Fixed(_presetStatus.rectTransform, S(1.1f));
         }
 
         private void BuildTabs(RectTransform content)
@@ -273,6 +275,7 @@ namespace SephPlanner.Plugin.Ui
             RenderPreset();
             RenderTabs();
             RenderRows();
+            Widgets.FitHeight(_presetStatus, _presetStatusSize, _noteWidth);
             Widgets.FitHeight(_note, _noteSize, _noteWidth);
         }
 
