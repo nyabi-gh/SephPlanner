@@ -374,10 +374,12 @@ public sealed class PlanReplayTests : IDisposable
         var path = PathOf("changed.replay");
         PlanReplayFile.Write(path, JsonConvert.SerializeObject(capture));
         Assert.Equal(1, PlanReproduce.Run(path));
-        Assert.Equal(0, PlanReproduce.Run(path, true));
+        // 이 기계의 데이터 폴더에 덤프가 있으면 값어치를 다시 재어 결과가 달라진다. 빈 폴더를 넘겨 저장된 표로 풀게 한다.
+        var noDump = PathOf("no-dump");
+        Assert.Equal(0, PlanReproduce.Run(path, true, noDump));
         capture.Expected.Scores["최선"] += 10;
         PlanReplayFile.Write(path, JsonConvert.SerializeObject(capture));
-        Assert.Equal(2, PlanReproduce.Run(path, true));
+        Assert.Equal(2, PlanReproduce.Run(path, true, noDump));
     }
 
     [Fact]

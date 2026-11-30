@@ -10,8 +10,10 @@ public static class PlanReproduce
 {
     private static readonly JsonSerializerOptions Read = new() { PropertyNameCaseInsensitive = true };
 
-    public static int Run(string path, bool allowModelChange = false)
+    /// <param name="dataDirectory">값어치를 다시 잴 덤프가 있는 곳. 비우면 이 기계의 데이터 폴더다.</param>
+    public static int Run(string path, bool allowModelChange = false, string? dataDirectory = null)
     {
+        dataDirectory ??= PlannerData.DataDirectory;
         try
         {
             var replay = JsonSerializer.Deserialize<PlanReplay>(PlanReplayFile.Read(path)) ??
@@ -24,7 +26,7 @@ public static class PlanReproduce
                 Console.WriteLine("마지막으로 게시된 계획을 재생합니다. F10 시점의 최신 상태와 다를 수 있습니다. " + replay.LatestError);
             if (replay.CoreBuild != PlanReplay.CurrentCoreBuild)
                 Console.WriteLine($"계산 코드 차이: 저장={replay.CoreBuild}, 현재={PlanReplay.CurrentCoreBuild}");
-            if (allowModelChange) Remeasure(replay);
+            if (allowModelChange) Remeasure(replay, dataDirectory);
             if (replay.Settled)
                 Console.WriteLine("자동 배치 직후의 계획입니다. 그때처럼 탐색 없이 지금 배치를 채점합니다.");
             if (!replay.AdviceComplete)
@@ -50,12 +52,12 @@ public static class PlanReproduce
     /// 재현 자료는 제보자 기계에서 이미 계산된 값어치 표를 싣고 온다. 그래서 환산율을 고쳐도
     /// 재현은 옛 표로 풀리고 변경이 보이지 않는다. 여기 덤프가 있으면 다시 재어 얹는다.
     /// </summary>
-    private static void Remeasure(PlanReplay replay)
+    private static void Remeasure(PlanReplay replay, string dataDirectory)
     {
         var charms = replay.Catalog?.Charms;
         if (charms is null || charms.Count == 0) return;
 
-        var path = PlannerData.ActiveDataFile(PlannerData.StatMeasurementFile);
+        var path = PlannerData.ActiveDataFile(PlannerData.StatMeasurementFile, dataDirectory);
         if (path is null || !File.Exists(path))
         {
             Console.WriteLine("값어치를 다시 잴 덤프가 없어 재현 자료의 표를 그대로 씁니다.");
@@ -69,7 +71,7 @@ public static class PlanReproduce
         // 지금 덤프의 카탈로그에 없는 아티팩트(모드나 다른 게임 판의 것)는 저장된 표를 그대로 둔다. 함께 넘기면 측정에
         // 없다는 이유로 표가 지워져 레어도 어림값으로 떨어진다. 카탈로그에 있는데 측정에 없는 것은 능력치가 없는 것이라
         // 지우는 것이 맞다.
-        var dumped = LocalCharmIds();
+        var dumped = LocalCharmIds(dataDirectory);
         if (dumped.Count == 0)
         {
             Console.WriteLine("지금 덤프에 아티팩트 카탈로그가 없어 재현 자료의 표를 그대로 씁니다.");
@@ -84,9 +86,9 @@ public static class PlanReproduce
                           $"덤프에 없어 저장된 표를 둔 아티팩트 {charms.Count - known.Count}종");
     }
 
-    private static HashSet<int> LocalCharmIds()
+    private static HashSet<int> LocalCharmIds(string dataDirectory)
     {
-        var path = PlannerData.ActiveDataFile(PlannerData.CharmDbFile);
+        var path = PlannerData.ActiveDataFile(PlannerData.CharmDbFile, dataDirectory);
         if (path is null || !File.Exists(path)) return new HashSet<int>();
         var charms = JsonSerializer.Deserialize<List<CharmDefinition>>(File.ReadAllText(path), Read);
         return charms is null ? new HashSet<int>() : charms.Select(charm => charm.EntityId).ToHashSet();

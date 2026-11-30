@@ -71,10 +71,12 @@ namespace SephPlanner.Core.Runtime
         public static string DataDirectory =>
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SephPlanner");
 
-        public static string? ActiveDataFile(string fileName)
+        public static string? ActiveDataFile(string fileName) => ActiveDataFile(fileName, DataDirectory);
+
+        public static string? ActiveDataFile(string fileName, string dataDirectory)
         {
             if (!IsCatalogFile(fileName) ||
-                !CatalogBundleStore.TryGetActive(DataDirectory, null, null, out var info, out _))
+                !CatalogBundleStore.TryGetActive(dataDirectory, null, null, out var info, out _))
                 return null;
             return Path.Combine(info.Directory, fileName);
         }
