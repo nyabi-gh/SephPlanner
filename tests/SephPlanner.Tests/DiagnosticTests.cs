@@ -710,9 +710,30 @@ public sealed class DiagnosticTests
         var text = new DiagnosticText();
         var redacted = text.Redact("GET https://example.test/api?token=secret123&x=1 /Users/Jane Doe/Library/Logs/Player.log");
         Assert.DoesNotContain("secret123", redacted);
-        Assert.DoesNotContain("Jane Doe", redacted);
+        Assert.DoesNotContain("Doe", redacted);
         Assert.Contains("?token=<가림>", redacted);
         Assert.Contains("<사용자 폴더>", redacted);
+    }
+
+    /// <summary>정규식이 알아보지 못하는 게임·홈 폴더도 넘겨받은 뿌리로 가린다. 역슬래시, 슬래시, JSON 이스케이프 셋 다.</summary>
+    [Fact]
+    public void DiagnosticTextReplacesPrivateRootsThatNoPatternRecognizes()
+    {
+        const string root = @"D:\SteamLibrary\steamapps\common\Sephiria";
+        var redacted = new DiagnosticText(root).Redact(
+            root + @"\Sephiria_Data\a.dll | D:/SteamLibrary/steamapps/common/Sephiria/b | D:\\SteamLibrary\\steamapps\\common\\Sephiria\\c");
+        Assert.DoesNotContain("SteamLibrary", redacted);
+        Assert.Equal(@"<로컬 경로>\Sephiria_Data\a.dll | <로컬 경로>/b | <로컬 경로>\\c", redacted);
+    }
+
+    /// <summary>가림이 시간을 넘기면 원문이 아니라 가린 표시를 보낸다. 여러 줄이면 넘긴 줄만 가린다.</summary>
+    [Fact]
+    public void RedactionThatTimesOutSendsAPlaceholderInsteadOfTheText()
+    {
+        var slow = new System.Text.RegularExpressions.Regex(@"(a+)+$|c", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromMilliseconds(1));
+        var stuck = new string('a', 40) + "!";
+        Assert.Equal("<시간 초과로 가림>", DiagnosticText.SafeReplace(slow, stuck, "x"));
+        Assert.Equal("x\n<시간 초과로 가림>", DiagnosticText.SafeReplace(slow, "c\n" + stuck, "x"));
     }
 
     [Fact]

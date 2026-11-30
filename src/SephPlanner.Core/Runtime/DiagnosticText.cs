@@ -86,7 +86,7 @@ namespace SephPlanner.Core.Runtime
             return SafeReplace(LongNumber, text, "<번호>");
         }
 
-        private static string SafeReplace(Regex pattern, string text, string replacement)
+        internal static string SafeReplace(Regex pattern, string text, string replacement)
         {
             try
             {
