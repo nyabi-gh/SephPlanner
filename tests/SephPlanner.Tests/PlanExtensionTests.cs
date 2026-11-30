@@ -1,3 +1,5 @@
+using System.Collections;
+using System.Reflection;
 using System.Text.Json;
 using SephPlanner.Core.Extensions;
 using SephPlanner.Core.Model;
@@ -223,5 +225,74 @@ public class PlanExtensionTests
         Assert.False(stamp.GetProperty("Disabled").GetBoolean());
         using var empty = JsonDocument.Parse(without.Files["report.json"]);
         Assert.Equal(JsonValueKind.Null, empty.RootElement.GetProperty("Extensions").ValueKind);
+    }
+
+    /// <summary>
+    /// 확장에 넘기는 사본은 속성을 손으로 나열해 짓는다. 스냅샷에 속성이 늘었는데 사본이 빠뜨리거나, 목록 하나를 원본과
+    /// 나눠 쓰면 확장이 원본 판을 바꾼다. 모든 쓰기 속성을 채운 스냅샷으로 사본이 같은지 보고, 사본의 목록을 모두 비워도
+    /// 원본이 그대로인지 본다.
+    /// </summary>
+    [Fact]
+    public void TheSnapshotCopyKeepsEveryPropertyAndSharesNoCollection()
+    {
+        var counter = 100;
+        object? Fill(Type type)
+        {
+            if (type == typeof(int)) return ++counter;
+            if (type == typeof(long)) return (long)++counter;
+            if (type == typeof(bool)) return true;
+            if (type == typeof(double)) return ++counter + 0.5;
+            if (type == typeof(string)) return "s" + ++counter;
+            if (Nullable.GetUnderlyingType(type) is { } inner) return Fill(inner);
+            if (type == typeof(GridPos)) return new GridPos(++counter, ++counter);
+            if (type.IsEnum) return Enum.GetValues(type).Cast<object>().Last();
+            if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(List<>))
+            {
+                var list = (IList)Activator.CreateInstance(type)!;
+                list.Add(Fill(type.GetGenericArguments()[0]));
+                list.Add(Fill(type.GetGenericArguments()[0]));
+                return list;
+            }
+            if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Dictionary<,>))
+            {
+                var map = (IDictionary)Activator.CreateInstance(type)!;
+                map.Add(Fill(type.GetGenericArguments()[0])!, Fill(type.GetGenericArguments()[1]));
+                return map;
+            }
+            if (type.IsClass)
+            {
+                var value = Activator.CreateInstance(type)!;
+                foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+                    if (property.CanWrite && property.GetIndexParameters().Length == 0)
+                        property.SetValue(value, Fill(property.PropertyType));
+                return value;
+            }
+            throw new NotSupportedException(type.FullName);
+        }
+        void ClearAll(object? value)
+        {
+            if (value is null || value is string || value.GetType().IsValueType) return;
+            if (value is IDictionary map)
+            {
+                foreach (var entry in map.Values.Cast<object?>().ToList()) ClearAll(entry);
+                map.Clear();
+                return;
+            }
+            if (value is IList list)
+            {
+                foreach (var entry in list.Cast<object?>().ToList()) ClearAll(entry);
+                if (!list.IsFixedSize) list.Clear();
+                return;
+            }
+            foreach (var property in value.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
+                if (property.GetIndexParameters().Length == 0) ClearAll(property.GetValue(value));
+        }
+
+        var snapshot = (GameSnapshot)Fill(typeof(GameSnapshot))!;
+        var before = JsonSerializer.Serialize(snapshot);
+        var copy = snapshot.Copy();
+        Assert.Equal(before, JsonSerializer.Serialize(copy));
+        ClearAll(copy);
+        Assert.Equal(before, JsonSerializer.Serialize(snapshot));
     }
 }
