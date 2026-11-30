@@ -343,6 +343,29 @@ public sealed class DiagnosticServerTests
         Assert.Equal(HttpStatusCode.TooManyRequests, throttled.StatusCode);
     }
 
+    /// <summary>라우팅은 경로도 대소문자 없이 맞춘다. 한도가 소문자 경로만 세면 대문자 경로 업로드가 모든 한도를 비켜 간다.</summary>
+    [Fact]
+    public async Task UploadLimitsDoNotDependOnTheCaseOfThePath()
+    {
+        await using var server = await DiagnosticTestServer.StartAsync(options => options.UploadsPerMinute = 1);
+        const string source = "203.0.113.43";
+        var first = Guid.NewGuid();
+        using (var ok = await server.Upload(first, Payload(first), from: source, path: "/API/V1/REPORTS"))
+            Assert.Equal(HttpStatusCode.Created, ok.StatusCode);
+        var second = Guid.NewGuid();
+        using (var throttled = await server.Upload(second, Payload(second), from: source, path: "/API/V1/REPORTS"))
+            Assert.Equal(HttpStatusCode.TooManyRequests, throttled.StatusCode);
+    }
+
+    [Fact]
+    public async Task AZipContentTypeWithParametersIsAccepted()
+    {
+        await using var server = await DiagnosticTestServer.StartAsync();
+        var id = Guid.NewGuid();
+        using var response = await server.Upload(id, Payload(id), contentType: "Application/Zip; charset=binary");
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
     /// <summary>
     /// 기준보다 느리게 흘리는 업로드는 유예 뒤에 끊겨 서버 전체의 동시 처리 몫을 내놓는다. 그러지 않으면 몇 곳이
     /// 아주 느린 연결로 업로드 시간 제한 내내 모두를 막는다.
@@ -585,7 +608,8 @@ internal sealed class DiagnosticTestServer : IAsyncDisposable
 
     internal void Authorize() => Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _token);
 
-    internal async Task<HttpResponseMessage> Upload(Guid id, byte[] archive, string? hash = null, string? from = null, string path = "/api/v1/reports")
+    internal async Task<HttpResponseMessage> Upload(Guid id, byte[] archive, string? hash = null, string? from = null, string path = "/api/v1/reports",
+        string contentType = "application/zip")
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, path);
         if (from != null) request.Headers.Add("X-Forwarded-For", from);
@@ -595,7 +619,7 @@ internal sealed class DiagnosticTestServer : IAsyncDisposable
         // 난다. 헤더만 먼저 보내고 거절을 본문 앞에서 받는다.
         request.Headers.ExpectContinue = true;
         request.Content = new ByteArrayContent(archive);
-        request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/zip");
+        request.Content.Headers.ContentType = MediaTypeHeaderValue.Parse(contentType);
         return await Client.SendAsync(request);
     }
 
