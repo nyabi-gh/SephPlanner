@@ -382,6 +382,134 @@ public sealed class DiagnosticTests
     }
 
     [Fact]
+    public void ArchiveRejectsANegativeLengthInTheZip64Header()
+    {
+        var report = Encoding.UTF8.GetBytes("{}");
+        var extra = new MemoryStream();
+        using (var writer = new BinaryWriter(extra))
+        {
+            writer.Write((ushort)1);
+            writer.Write((ushort)16);
+            writer.Write(-5L);
+            writer.Write((long)report.Length);
+        }
+        var zip = HandMadeZip(new HandMadeEntry("report.json", report, report, Zip64Extra: extra.ToArray()));
+        Assert.Throws<InvalidDataException>(() => DiagnosticArchive.ReadEntries(new MemoryStream(zip)));
+    }
+
+    /// <summary>머리글이 큰 길이를 적어도 그만큼 미리 잡지 않는다. 믿으면 작은 업로드 하나가 항목마다 16MB 를 잡는다.</summary>
+    [Fact]
+    public void ArchiveDoesNotReserveTheLengthTheHeaderClaims()
+    {
+        var report = Encoding.UTF8.GetBytes("{}");
+        var zip = HandMadeZip(new HandMadeEntry("report.json", Deflate(report), report, Method: 8,
+            CentralUncompressed: DiagnosticArchive.MaximumExpandedBytes - 1));
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        try { DiagnosticArchive.ReadEntries(new MemoryStream(zip)); }
+        catch (InvalidDataException) { }
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 1024 * 1024);
+    }
+
+    /// <summary>
+    /// 머리글이 줄여 적은 폭탄. 지금 .NET 은 머리글 길이에서 풀기를 끊지만, 그것에 기대지 않고 센 바이트로도 한도를 지킨다.
+    /// 어느 쪽이든 한도보다 많이 풀어 들고 오면 안 된다.
+    /// </summary>
+    [Fact]
+    public void ArchiveNeverExpandsPastTheLimitWhenTheHeaderUnderstatesTheSize()
+    {
+        var report = Encoding.UTF8.GetBytes("{}");
+        var bomb = new byte[DiagnosticArchive.MaximumExpandedBytes + 1024 * 1024];
+        var zip = HandMadeZip(
+            new HandMadeEntry("report.json", report, report),
+            new HandMadeEntry("sephplanner.log", Deflate(bomb), bomb, Method: 8, CentralUncompressed: 10, LocalUncompressed: 10));
+        Dictionary<string, byte[]> files;
+        try { files = DiagnosticArchive.ReadEntries(new MemoryStream(zip)); }
+        catch (InvalidDataException) { return; }
+        Assert.True(files.Values.Sum(content => (long)content.Length) <= DiagnosticArchive.MaximumExpandedBytes);
+    }
+
+    private sealed record HandMadeEntry(string Name, byte[] Stored, byte[] Plain, ushort Method = 0,
+        uint? CentralUncompressed = null, uint? LocalUncompressed = null, byte[]? Zip64Extra = null);
+
+    private static byte[] Deflate(byte[] plain)
+    {
+        using var output = new MemoryStream();
+        using (var deflate = new DeflateStream(output, CompressionLevel.Optimal, true)) deflate.Write(plain);
+        return output.ToArray();
+    }
+
+    /// <summary><see cref="ZipArchive"/> 는 머리글과 내용이 어긋난 파일을 만들지 못해 바이트를 손으로 쓴다.</summary>
+    private static byte[] HandMadeZip(params HandMadeEntry[] entries)
+    {
+        using var output = new MemoryStream();
+        using var writer = new BinaryWriter(output);
+        var offsets = new List<uint>();
+        foreach (var entry in entries)
+        {
+            offsets.Add((uint)output.Position);
+            var name = Encoding.UTF8.GetBytes(entry.Name);
+            writer.Write(0x04034b50u);
+            writer.Write((ushort)20);
+            writer.Write((ushort)0);
+            writer.Write(entry.Method);
+            writer.Write(0u);
+            writer.Write(Crc32(entry.Plain));
+            writer.Write((uint)entry.Stored.Length);
+            writer.Write(entry.LocalUncompressed ?? (uint)entry.Plain.Length);
+            writer.Write((ushort)name.Length);
+            writer.Write((ushort)0);
+            writer.Write(name);
+            writer.Write(entry.Stored);
+        }
+        var directoryStart = (uint)output.Position;
+        for (var i = 0; i < entries.Length; i++)
+        {
+            var entry = entries[i];
+            var name = Encoding.UTF8.GetBytes(entry.Name);
+            var extra = entry.Zip64Extra ?? [];
+            writer.Write(0x02014b50u);
+            writer.Write((ushort)20);
+            writer.Write((ushort)20);
+            writer.Write((ushort)0);
+            writer.Write(entry.Method);
+            writer.Write(0u);
+            writer.Write(Crc32(entry.Plain));
+            writer.Write(entry.Zip64Extra is null ? (uint)entry.Stored.Length : uint.MaxValue);
+            writer.Write(entry.Zip64Extra is null ? entry.CentralUncompressed ?? (uint)entry.Plain.Length : uint.MaxValue);
+            writer.Write((ushort)name.Length);
+            writer.Write((ushort)extra.Length);
+            writer.Write((ushort)0);
+            writer.Write((ushort)0);
+            writer.Write((ushort)0);
+            writer.Write(0u);
+            writer.Write(offsets[i]);
+            writer.Write(name);
+            writer.Write(extra);
+        }
+        var directorySize = (uint)output.Position - directoryStart;
+        writer.Write(0x06054b50u);
+        writer.Write(0u);
+        writer.Write((ushort)entries.Length);
+        writer.Write((ushort)entries.Length);
+        writer.Write(directorySize);
+        writer.Write(directoryStart);
+        writer.Write((ushort)0);
+        writer.Flush();
+        return output.ToArray();
+    }
+
+    private static uint Crc32(byte[] data)
+    {
+        var crc = 0xFFFFFFFFu;
+        foreach (var value in data)
+        {
+            crc ^= value;
+            for (var bit = 0; bit < 8; bit++) crc = (crc & 1) != 0 ? (crc >> 1) ^ 0xEDB88320u : crc >> 1;
+        }
+        return ~crc;
+    }
+
+    [Fact]
     public void TextRedactionRemovesPrivateRootsAndCredentialsWithoutEditingSource()
     {
         const string original = "C:\\Users\\Someone\\게임\\file.cs\n/home/someone/log\nAuthorization: Bearer private-token\napi_key=private-key\n보석 갑옷 level=-1";
