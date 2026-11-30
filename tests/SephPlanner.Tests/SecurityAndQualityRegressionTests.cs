@@ -114,6 +114,16 @@ public sealed class SecurityAndQualityRegressionTests
             LatestError = "failed at /home/hong/x",
             Extensions = Stamps(),
             Catalog = new ReplayCatalog { Charms = new List<CharmDefinition> { new() { EffectLines = { "see /home/user" } } } },
+            Preferences = new ReplayPreferences
+            {
+                CharmValues = new CharmValueFile
+                {
+                    Charms =
+                    {
+                        new() { Id = "Charm", Tier = 3, Note = "password: hunter2", Sources = { "https://x.test?token=tok777" }, Tags = { "/Users/SecretUser/t" } },
+                    },
+                },
+            },
         };
         var original = Path.Combine(directory.Path, "original.replay");
         PlanReplayFile.Write(original, Newtonsoft.Json.JsonConvert.SerializeObject(replay, Newtonsoft.Json.Formatting.Indented));
@@ -127,6 +137,8 @@ public sealed class SecurityAndQualityRegressionTests
         Assert.DoesNotContain("SecretUser", body);
         Assert.DoesNotContain("abc123", body);
         Assert.DoesNotContain("tok888", body);
+        Assert.DoesNotContain("hunter2", body);
+        Assert.DoesNotContain("tok777", body);
         Assert.Contains("see /home/user", body);
         Assert.DoesNotContain("SecretUser", capture.Files["report.json"]);
         Assert.DoesNotContain("tok888", capture.Files["report.json"]);

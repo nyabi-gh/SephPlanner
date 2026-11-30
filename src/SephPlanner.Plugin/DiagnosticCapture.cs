@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using Newtonsoft.Json;
 using SephPlanner.Core.Extensions;
+using SephPlanner.Core.Model;
 using SephPlanner.Core.Runtime;
 
 namespace SephPlanner.Plugin
@@ -92,8 +93,9 @@ namespace SephPlanner.Plugin
         }
 
         /// <summary>
-        /// 보낼 재현 자료를 이 진단 폴더에 쓴다. 자유 글 칸(최근 오류 문장, 확장 모드가 얹은 글)만 직렬화 전에 가리므로 본문 해시가
-        /// 가린 본문 위에서 계산된다. 가릴 것이 없으면 원본과 같으므로 수 MB 를 메인 스레드에서 다시 직렬화하지 않고 복사한다.
+        /// 보낼 재현 자료를 이 진단 폴더에 쓴다. 자유 글 칸(최근 오류 문장, 확장 모드가 얹은 글, 값어치 표의 메모·꼬리표·근거)만
+        /// 직렬화 전에 가리므로 본문 해시가 가린 본문 위에서 계산된다. 값어치 표의 글은 계산과 지문에 들지 않아 가려도 재현된다.
+        /// 가릴 것이 없으면 원본과 같으므로 수 MB 를 메인 스레드에서 다시 직렬화하지 않고 복사한다.
         /// </summary>
         public string WriteReplayCopy(PlanReplay replay, string original)
         {
@@ -101,7 +103,8 @@ namespace SephPlanner.Plugin
             var error = _text.Redact(replay.LatestError);
             var extensionsChanged = false;
             var extensions = replay.Extensions == null ? null : RedactExtensions(replay.Extensions, out extensionsChanged);
-            if (error == replay.LatestError && !extensionsChanged)
+            var valuesChanged = RedactValueText(replay.Preferences?.CharmValues);
+            if (error == replay.LatestError && !extensionsChanged && !valuesChanged)
             {
                 File.Copy(original, path);
                 return path;
@@ -110,6 +113,39 @@ namespace SephPlanner.Plugin
             replay.Extensions = extensions;
             PlanReplayFile.Write(path, JsonConvert.SerializeObject(replay, Formatting.Indented));
             return path;
+        }
+
+        private bool RedactValueText(CharmValueFile? values)
+        {
+            if (values?.Charms == null) return false;
+            var changed = false;
+            foreach (var entry in values.Charms)
+            {
+                if (entry == null) continue;
+                var note = _text.Redact(entry.Note ?? "");
+                if (note != (entry.Note ?? ""))
+                {
+                    entry.Note = note;
+                    changed = true;
+                }
+                changed |= RedactAll(entry.Tags);
+                changed |= RedactAll(entry.Sources);
+            }
+            return changed;
+        }
+
+        private bool RedactAll(List<string>? texts)
+        {
+            if (texts == null) return false;
+            var changed = false;
+            for (var i = 0; i < texts.Count; i++)
+            {
+                var redacted = _text.Redact(texts[i] ?? "");
+                if (redacted == (texts[i] ?? "")) continue;
+                texts[i] = redacted;
+                changed = true;
+            }
+            return changed;
         }
 
         private List<ExtensionStamp> RedactExtensions(IReadOnlyList<ExtensionStamp> extensions, out bool changed)
