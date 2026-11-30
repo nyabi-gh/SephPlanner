@@ -154,6 +154,7 @@ namespace SephPlanner.Plugin
                 if (inventory == null)
                     return Denied(new Phrase("적용할 인벤토리가 없습니다."));
                 if (avatar.IsDead) return Denied(AutoPlacePolicy.DownedRefused());
+                if (GameReader.HoldingPickedItem()) return Denied(AutoPlacePolicy.HoldingItemRefused());
 
                 var liveSnapshot = GameReader.Read(0, includeRecommendations: false);
                 var livePlacementFingerprint = PlanFingerprint.Placement(

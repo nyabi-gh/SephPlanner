@@ -35,6 +35,9 @@ namespace SephPlanner.Core.Runtime
 
         /// <summary>내 플레이어가 쓰러져 있다. 멀티에서는 동료가 살릴 때까지 런이 이어져 계획은 계속 보인다.</summary>
         public bool Downed { get; set; }
+
+        /// <summary>가방이나 상점에서 아이템을 집어 들고 있다.</summary>
+        public bool HoldingItem { get; set; }
     }
 
     public sealed class AutoPlaceDecision
@@ -70,6 +73,14 @@ namespace SephPlanner.Core.Runtime
         public static Phrase DownedRefused() =>
             new Phrase("쓰러져 있는 동안에는 자동 배치를 실행하지 않습니다. 부활한 뒤 다시 시도하세요.");
 
+        /// <summary>
+        /// 아이템을 집어 든 동안의 거절 사유. 정책과 적용기가 같은 말을 쓴다. 게임의 집기는 아이템이 아니라 칸을 쥐고 있어서
+        /// (<c>UI_NewItemPicker.CurrentPickedUp</c>), 자동 배치가 그 칸에 다른 아이템을 옮겨 놓으면 뒤이은 판매·놓기가 그 아이템에 걸린다.
+        /// 집기를 우리가 풀면 게임 UI 상태를 바꾸게 되므로 거절한다.
+        /// </summary>
+        public static Phrase HoldingItemRefused() =>
+            new Phrase("아이템을 집어 든 동안에는 자동 배치를 실행하지 않습니다. 아이템을 내려놓은 뒤 다시 시도하세요.");
+
         public static AutoPlaceDecision Evaluate(AutoPlaceContext context)
         {
             if (context.Applying) return AutoPlaceDecision.Deny(Tr("자동 배치가 아직 진행 중입니다."));
@@ -78,6 +89,7 @@ namespace SephPlanner.Core.Runtime
             if (context.Previewing)
                 return AutoPlaceDecision.Deny(Tr("후보 미리보기 중입니다. 현재 가방 배치로 돌아온 뒤 자동 배치를 실행하세요."));
             if (context.Downed) return AutoPlaceDecision.Deny(DownedRefused().ToString());
+            if (context.HoldingItem) return AutoPlaceDecision.Deny(HoldingItemRefused().ToString());
 
             var state = context.Runner;
             if (state is null) return AutoPlaceDecision.Deny(Tr("계획 데이터가 아직 준비되지 않았습니다."));

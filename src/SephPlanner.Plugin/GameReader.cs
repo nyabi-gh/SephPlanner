@@ -107,6 +107,19 @@ namespace SephPlanner.Plugin
         }
 
         /// <summary>
+        /// 마우스나 패드로 아이템 칸을 집어 들고 있는가. 게임도 두 집기를 함께 본다(<c>UI_ItemDropZone.Update</c>).
+        /// </summary>
+        internal static bool HoldingPickedItem()
+        {
+            var ui = UIManager.Instance;
+            if (ui == null) return false;
+            var mouse = ui.GetElement<UI_NewItemPicker>();
+            if (mouse != null && mouse.CurrentPickedUp != null) return true;
+            var pad = ui.GetElement<UI_NewItemPicker_Controller>();
+            return pad != null && pad.CurrentPickedUp != null;
+        }
+
+        /// <summary>
         /// 가방에서 게임이 지금 선택으로 보는 칸의 아티팩트 번호. 커서를 올리거나 패드로 고른 칸이다.
         /// 가방이 닫혀 있거나, 내 가방이 아니거나, 아티팩트가 아니면 0 이다.
         /// </summary>

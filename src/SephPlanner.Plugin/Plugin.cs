@@ -1492,6 +1492,7 @@ namespace SephPlanner.Plugin
                 RecoveryRequired = PlanApplier.RecoveryRequired,
                 Previewing = _previewKey.Length > 0,
                 Downed = LocalPlayerDowned(),
+                HoldingItem = GameReader.HoldingPickedItem(),
             });
 
         /// <summary>

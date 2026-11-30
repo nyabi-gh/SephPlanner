@@ -89,6 +89,16 @@ public class AutoPlacePolicyTests
     }
 
     [Fact]
+    public void HoldingAnItemRefusesAutoPlace()
+    {
+        var context = Context();
+        context.HoldingItem = true;
+        var decision = AutoPlacePolicy.Evaluate(context);
+        Assert.False(decision.Allowed);
+        Assert.Equal(AutoPlacePolicy.HoldingItemRefused().ToString(), decision.Reason);
+    }
+
+    [Fact]
     public void UnpublishedPlanIsRejectedEvenWithMatchingPlacement()
     {
         var context = Context();
