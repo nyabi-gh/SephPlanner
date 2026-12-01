@@ -326,10 +326,13 @@ namespace SephPlanner.Plugin.Ui
             _note.color = NativeSkin.TextDim;
         }
 
-        /// <summary>우클릭은 단계를 내린다. 아티팩트 줄에서만 뜻이 있다.</summary>
+        /// <summary>
+        /// 우클릭은 단계를 내린다. 아티팩트 줄에서만 뜻이 있다. 우클릭은 EventSystem 을 거치지 않고 읽으므로, 위에 뜬
+        /// 동의·메모·일시정지 창이 조작을 가져갔으면 받지 않는다.
+        /// </summary>
         public override void RightClick(Vector2 cursor)
         {
-            if (!IsOpen || _tab != Tab.Charms) return;
+            if (!HasControl || _tab != Tab.Charms) return;
 
             foreach (var row in _rows)
             {
