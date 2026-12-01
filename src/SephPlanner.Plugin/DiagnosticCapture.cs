@@ -72,6 +72,7 @@ namespace SephPlanner.Plugin
             IReadOnlyList<ExtensionStamp>? extensions = null)
         {
             note ??= DiagnosticNote.None;
+            RedactValueText(preferences.CharmValues);
             Files["sephplanner.log"] = incidentLog ?? _text.Snapshot();
             Files["report.json"] = JsonConvert.SerializeObject(new
             {

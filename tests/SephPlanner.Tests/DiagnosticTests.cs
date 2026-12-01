@@ -801,7 +801,7 @@ public sealed class DiagnosticTests
     }
 
     [Fact]
-    public void DiagnosticCaptureLeavesTheLiveValueBookUnredacted()
+    public void DiagnosticCaptureRedactsValueTextWithoutTouchingTheLiveBook()
     {
         using var directory = new DiagnosticTestDirectory();
         var capture = new DiagnosticCapture(new DiagnosticText(), _ => { }, directory.Path);
@@ -819,8 +819,11 @@ public sealed class DiagnosticTests
         PlanReplayFile.Write(original, Newtonsoft.Json.JsonConvert.SerializeObject(replay, Newtonsoft.Json.Formatting.Indented));
 
         capture.Collect("plan.replay", () => capture.WriteReplayCopy(replay, original));
+        capture.Finish("test", ReplayPreferences.From(preferences));
 
         Assert.DoesNotContain("SecretUser", capture.Files["plan.replay"]);
+        Assert.DoesNotContain("SecretUser", capture.Files["report.json"]);
+        Assert.DoesNotContain("tok777", capture.Files["report.json"]);
         Assert.Equal(@"C:\Users\SecretUser\notes", entry.Note);
         Assert.Equal("/Users/SecretUser/t", Assert.Single(entry.Tags));
         Assert.Equal("https://x.test?token=tok777", Assert.Single(entry.Sources));
