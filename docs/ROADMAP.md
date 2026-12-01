@@ -18,7 +18,8 @@
 순서는 대략 위험이 큰 순이다. 날짜 없이 "검토 N-N" 이라고만 쓴 것은 2026-09-22 전체 검토(0.4.12, `8625dcf`)의 항목 번호이고,
 원문 `docs/notes/REVIEW-2026-09-22.md` 는 `3d62306` 에서 지웠으므로 그 앞 커밋에서 읽는다. "2026-11-09 검토 N-N" 과
 "2026-11-30 검토 N-N" 의 원문(`docs/notes/REVIEW-2026-11-09.md`·`REVIEW-2026-11-30.md`)은 남은 항목을 여기로 옮기며 지웠다 -
-지운 커밋의 앞에서 읽는다(`git log --diff-filter=D -- docs/notes`). 두 검토의 보안 쪽 미결 항목은 공개 저장소 밖 문서에 있다.
+지운 커밋의 앞에서 읽는다(`git log --diff-filter=D -- docs/notes`). "2026-12-01 검토" 의 원문 `REVIEW-2026-12-01.md` 도 같다.
+세 검토의 보안 쪽 미결 항목은 공개 저장소 밖 문서에 있다. "확인 안 함" 이 붙은 것은 검토의 주장을 코드로 다시 보지 않은 것이다.
 
 ### 창작마당 이전
 
@@ -52,6 +53,8 @@
 
 측정 근거가 있는 것들이다. 제보별 구간 표는 [성능과 응답성](PERFORMANCE.md)의 "축 2 — 프레임" 에 있다.
 
+- 숨김 알림이 떠 있는 2.5초 동안 안내 줄이 프레임마다 `Tr(...)` 로 새 문자열을 짓는다(`Plugin` 의 안내 줄, 2026-12-01 검토,
+  확인 안 함). 안 쟀다.
 - 패널을 옮기는 동안 HUD 레이아웃을 매 프레임 다시 짓는다(2026-12-01 검토, 안 쟀다). 안내 줄에 커서 좌표가 들어가 프레임
   열쇠가 매번 바뀌므로 `NativeHud.FitToCanvas` 의 `ForceRebuildLayoutImmediate` 가 프레임마다 돈다. 잰 값이 없어 이 절의
   다른 항목과 달리 추정이다.
@@ -106,6 +109,20 @@
 
 ### 솔버
 
+- **못 옮기는 아이템을 빼는 추천을 낸다**(2026-12-01 검토 H6, 코드로 확인). `OfferAdvisor.Trials` 는 `Retained`·`CannotDiscard`·
+  석판 채움만 거르고 `charm.Immovable` 을 보지 않는다. 시나리오 동행 증표나 저주로 못 박힌 아티팩트가 든 꽉 찬 가방에서 그것을
+  밀어내는 미리보기와 부푼 증가분이 나올 수 있다. `DiscardAdvisor` 도 `IsFiller` 는 거르지만 `CannotDiscard` 가 아닌 못 박힌
+  아티팩트는 거르지 않는다. 또 `PlanFingerprint.Placement` 가 `Immovable` 을 해시에 넣지 않아, 번호는 그대로인 채 못 박힘만
+  바뀌면 다시 계산하지 않는다 - 넣을 때는 옛 재현 자료가 깨지지 않게 참일 때만 더한다. 답이 바뀌므로 보관 제보 대조를 붙인다.
+- **지정 콤보 진행도가 꺼진 나침반을 이웃으로 센다**(2026-12-01 검토 H7, 코드로 확인). `PriorityPlacement.Contribute` 는 자기
+  카테고리를 셀 때는 `activity` 를 넘기지만 바로 아래 `ComboCounting.CountFor` 는 활성 없는 오버로드를 불러, 이웃의 꺼진 나침반까지
+  콤보 수에 넣는다(`PositionalWorth` 는 넘긴다). 답이 바뀌므로 보관 제보 대조를 붙인다.
+- 치명타 상한 감점이 `콤보만` 아티팩트와 값에 넣지 않은 레벨 구간까지 깎는다(`CriticalCap.Penalty` 가 `Definition.MaxLevel` 을
+  쓴다, 2026-12-01 검토, 확인 안 함).
+- `OfferAdvisor` 가 밀려나는 석판 이름에 `InstanceName` 을 쓰지 않아 합성 석판이 "..." 으로 보일 수 있고(`DiscardAdvisor` 는 쓴다),
+  마지막 전체 재평가 뒤 다 놓였는지 다시 보지 않는다(2026-12-01 검토, 확인 안 함).
+- `CombineRecipes.SafeOrder` 가 번호 0 을 빈 칸으로 쓰고, 레시피가 있는 판에서는 `ScoreOf` 가 다듬기 맞바꿈마다 `Groups()` 를
+  새로 할당한다(2026-12-01 검토, 확인 안 함).
 - **석판 제거 갈래의 잣대가 아티팩트 밀어내기 쪽으로 기운다.** 후보 조언(`OfferAdvisor.BestTrial`)은 갈래를 배치 하나로
   견주고 이긴 갈래만 배치 후보 전부로 다시 푼다(`LayoutCache.Yardstick`). 그 근거인 "갈래를 가르는 것은 배치가 아니다" 는
   석판 집합이 같은 갈래, 곧 아티팩트를 밀어내는 갈래에만 맞다. 석판을 빼는 갈래는 새로 찾은 배치가 아니라 석판을 그대로 둔
@@ -263,6 +280,11 @@
   - 시간에 기대는 시험(2026-11-09 검토 8-13). `PlanRunnerTests` 가 `Wait(5초)` 의 반환값을 버리고, `DiagnosticServerTests` 의
     시험 서버가 `StopAsync` 없이 `DisposeAsync` 해 매번 BackgroundService 로그를 낸다.
   - `SolverBench` 가 벽시계만 찍어 기계가 바쁘면 값이 두 배씩 움직인다. Mac 과 CI 에서 `--bench` 를 돌릴 `.replay` 가 저장소에 없다.
+  - 2026-12-01 검토(확인 안 함): `report.json` 쪽 가림을 끝까지 - 가린 사본으로 `PlanReplay.Rebuild()` 가 재현되는지 - 보는 시험이
+    없다. `PlanRunnerTests` 가 `PlanRunner` 를 대부분 `Dispose` 하지 않고, 한 시험은 백그라운드 콜백 안의 `Assert` 가 실패하면
+    시간 초과로 가려진다. 진단 서버의 업로드 시간 제한(408)·끊긴 요청의 임시 파일·동시 관리자 요청·쪽 나누기·바이트 몫·32자
+    미만 토큰에 시험이 없다. 수제 ZIP 시험 둘이 `InvalidDataException` 의 까닭을 보지 않는다. DataTool 13개 파일 중 10개에
+    시험이 없다. 권한이 막힌 진단 파일 시험은 Unix 에서만 돌아 Windows CI 는 보지 않는다.
 - **배포 DLL 참조 검사가 손일이다**(2026-11-09 검토 8-6, [개발 문서](DEVELOPMENT.md)의 "게임이 패치되면" 5번). Mono.Cecil 로
   타입·멤버 참조를 새 `Managed` 에서 `Resolve()` 하는 50줄을 `DataTool --refcheck <Managed> <dll…>` 로 두고 알려진 거짓 양성을
   도구가 거른다.
@@ -275,12 +297,27 @@
 - `make-release.ps1` 이 로컬 태그만 본다(2026-11-09 검토 8-2 의 남은 부분). 이 Mac 의 로컬 `v0.6.7` 이 원격과 다른 커밋을
   가리킨 적이 있다. 올리기 전에 `git ls-remote origin refs/tags/v{버전}` 이 HEAD 와 같은지 보게 한다.
 - `WorkshopLocal/sephplanner/` 는 덮어쓰기만 해서, 패키지에서 뺀 파일이 남아 있으면 함께 올라간다(`make-release.ps1`).
+  `PackWorkshop` 도 `artifacts/workshop/sephplanner/` 의 `bin` 밖 파일을 지우지 않아 같다(2026-12-01 검토, 확인 안 함).
+- CI·스크립트 사각(2026-12-01 검토, 확인 안 함). CI 의 `dotnet format` 이 `SephPlanner.Plugin` 을 빼고 돈다. 창작마당 설명글의
+  7,999자 상한은 `make-release.ps1` 에서만 본다. `package-diagnostics.ps1` 이 경고를 오류로 다루지 않고 시험을 돌리지 않으며
+  더러운 작업 트리를 막지 않고 임시 `artifacts/diagnostics-<시각>` 을 남긴다. `audit-effects.py` 가 카탈로그 판 `29` 를 박아 두고
+  구현된 행동 다섯(`Charm_FireIce`, `Charm_FireIceWeapon`, `Charm_ScytheOfBerut`, `Charm_GrowthStatusInstance`, `Charm_SweepRange`)을
+  모른다. `make-release.ps1` 이 `Get-Content` 결과를 `@(...)` 로 감싸지 않는다.
+- DataTool 의 입력 처리(2026-12-01 검토, 확인 안 함). `SnapshotCheck` 가 검증에 실패해도 종료 코드 0 이다. `SolverBench` 가
+  `replay.Language`·`replay.Settled` 를 무시해 `PlanReplay.Rebuild` 와 다른 조건으로 재고, 손상 `.replay` 에서 처리되지 않은 예외로
+  끝난다. `GameLocator.SteamRoots()` 가 macOS·Linux 에서도 Windows 경로와 모든 드라이브를 돌고, Linux Steam 기본 경로를 모르며,
+  `libraryfolders.vdf` 읽기를 감싸지 않는다. `PlanReplayFile` 에 파일 크기 상한이 없고, `PlanReproduce`·`PlanReplay` 가 null 문자열
+  칸에서 NRE 를 낸다. `CommandLine` 이 `-` 로 시작하는 경로를 받지 못한다(`--` 가 없다).
 - `audit-effects.py` 가 침·돌파를 "평가 미구현" 으로 찍는다(2026-11-30 검토). `supported` 표는 `Behavior` 가 정확히 같은 것만
   집는데 표에는 `Charm_Compass` 만 있다. 1.1 의 침은 `Charm_CompassDamageUp`, 돌파는 `Charm_CompassBreakthrough` 다.
 - `package-diagnostics.ps1` 이 게시 빌드를 다 한 뒤에야 배포 템플릿이 없다고 멈춘다. 서버가 `Server: Kestrel` 머리글을 낸다.
   `DiagnosticStore.ReadAsync`·`DiagnosticArchive.Read` 는 시험만 쓴다.
 - 문서의 남은 어긋남. DEVELOPMENT 의 DataTool 명령 표가 열둘 중 여섯만 싣고 `Program.cs` 의 "사용법" 분기 셋은 닿지 않는다.
-  README 5종의 "지우고 싶어요" 가 Windows 경로만 말한다(macOS `~/.local/share/SephPlanner` 없음). `DiagnosticArchive` 의 "서버에서는
+  README 5종의 "지우고 싶어요" 가 Windows 경로만 말한다(macOS `~/.local/share/SephPlanner` 없음). 창작마당 판 설정이 있는 게임
+`DeviceOptions.xml` 의 `ModOptions:nyabi.sephplanner:*` 도 빠졌다(2026-12-01 검토). 그 밖의 문서 어긋남(2026-12-01 검토, 확인 안 함):
+USAGE 가 "버전이 바뀌었다고 다시 묻지 않습니다" 라고만 해 수집 항목이 바뀌면 다시 묻는 것(0.6.8 의 확장 글)을 말하지 않고,
+DIAGNOSTIC-UPLOAD 의 `DisclosureVersion` 예시가 `game-log` 에 머문다. USAGE 의 수정키 목록에 `Cmd`·`Win`·`AltGr` 와 0.6.8 의 이동
+취소가 없고, USAGE·STATUS 에 옛 이름 `SephPlanner` 이 남았으며, DEVELOPMENT·REPRODUCTION 에 macOS 경로가 없다. `DiagnosticArchive` 의 "서버에서는
   더 낮은 운영 상한을 적용할 수 있다" 는 그런 옵션이 없다(2026-11-09 검토 8-14).
 - RESEARCH·주석이 1.1.x 와 다른 곳(2026-11-09 검토 3절의 문서 항목). `CriticalCap`·`CriticalCapTests` 의 `UnitAvatar.TakeDamage`
   는 `ApplyDamage` 다. RESEARCH 의 `border*` 는 툴팁 전용이고 제약이 아니다. storage 의존 토큰에 `RIDX`·회전한 `TOP`/`LEFTEND`
@@ -308,6 +345,10 @@
 - 패널 이동을 취소한 ESC·우클릭이 게임에도 간다(2026-12-01 검토, 디컴파일로 본 것이고 실기는 아니다). 가방 같은 게임 창이 열려
   있으면 게임 `UIInputModule.Update` 의 취소 경로가 그 ESC 로 창을 닫는다. 패드 Start 의 일시정지는 막지만 이동은 취소하지
   않아, 패드만 쓰면 이동 중에 일시정지를 열 길이 없다.
+- 진단 메모 창이 열리거나 분류를 고르면 입력 칸에 초점을 넣는다(`DiagnosticNoteWindow`, 2026-12-01 검토, 실기로 봐야 함). 검토는
+  패드만 쓰면 A 가 칸에 먹히고 방향키가 캐럿만 옮겨 보내기 버튼에 닿지 못한다고 본다 - 패드 이동 사건이 초점 잡힌 TMP 칸을
+  빠져나가는지는 게임에서 본다. 갇히면 `PadInput.InUse()` 일 때는 초점을 넣지 않는다. 설정 창은 키 지정을 끝내거나 취소한 뒤,
+  확장 줄이 0개가 된 뒤 선택을 되돌리지 않아 키보드·패드 탐색이 끊긴다(확인 안 함).
 
 #### 알림과 안내 줄
 
@@ -347,6 +388,11 @@
   접힌 상태에서는 미리보기 격자인지 알리는 표시가 없어진다.
 - 자동 배치 진행 표시의 분모가 실제 맞바꿈 수가 아니다(`ApplyPlanRoutine.ApplySwaps` 의 `total` 이 대상 전부).
   참가자 세션에서 "3/12" 로 끝날 수 있다.
+- 진단 전송을 F3 에서 철회해 업로드를 취소하거나 60초 제한에 걸리면 "진단 전송 실패: A task was canceled." 처럼 영어 원문이
+  뜬다(`Plugin.Diagnostics`, 2026-12-01 검토, 확인 안 함). 취소와 시간 초과를 따로 잡아 우리 문장으로 알린다.
+- 0.6.8 동작과 어긋난 안내 둘(2026-12-01 검토, 확인 안 함). 설정 창 단축키는 이제 해제할 수 없는데 단축키 탭은 여전히 "!는 충돌
+  가능성 또는 미지정 안내" 라고 한다. 빌드 창의 켜짐 버튼에 ● 를 붙였는데 안내는 "민트색 버튼은 켜진 설정" 뿐이다. 빌드 창
+  안내도 패드 사용 중에 마우스 좌·우클릭만 말하고 X 버튼을 말하지 않는다.
 
 #### 패널 모양
 
@@ -376,6 +422,14 @@
   2.2~2.6 이다. 바탕만 투명하게 한다.
 - 이동 안내는 열·행을 세어야 하고 칸 강조가 없다(2026-11-09 검토 7-23). `RenderMoves` 에 합성 줄처럼 커서 강조와 칸 표를 건다.
 - F2 의 ★ 단계 표시 폭이 흔들린다(2026-11-09 검토 7-27). ★ 는 1em, 공백은 0.4em 이라 `PadRight(4)` 로는 이름이 밀린다.
+  글꼴에 ● 가 없어 `[x]` 로 바뀌면 빌드 창의 영어 옵션 버튼(`끄기 허용`·`강화 양보 기준`·`조건 무시 칸`)이 폭을 넘는다
+  (2026-12-01 검토, 계산 안 함).
+- 칸 아이콘이 칸 크기와 상관없이 `1.3b` 라 "아주 좁게"(폭 18)의 6열이나 8열 가방에서 칸 높이를 넘겨 레벨 글자와 겹친다
+  (`NativeHud.Cell`, 2026-12-01 검토, 확인 안 함). 칸에 비례하게 한다.
+- 쪽지의 값어치 표 메모가 서식으로 읽힌다(2026-12-01 검토, 코드로 확인). 확장 글은 `Widgets.Literal` 로 감싸는데
+  `Explain.Charm` 이 `entry.Note` 를 그대로 넣어 `<…>` 가 태그로 먹힌다. 검토의 처방(쪽지의 `richText` 끄기)은 그 감싸기와
+  게임 효과 문장의 서식을 함께 깨므로 쓰지 않는다 - 메모를 화면에 넘기는 자리에서 감싼다.
+- 버튼의 `normalColor` 0.90 곱으로 일부 저대비 색이 WCAG AA 4.5:1 아래로 내려간다(`Widgets`, 2026-12-01 검토, 계산 안 함).
 - 글자 크기가 픽셀 격자에 안 맞을 수 있다(2026-11-09 검토 7-34, 추정). 게임은 5·6.67·10 을 쓰는데 우리는 기준 크기
   배수(5.25·5.6·5.95)다. 화면 번역 실기 때 번짐이 보이면 배수를 격자에 맞춘다.
 
@@ -392,8 +446,6 @@
   또 `GameLanguageChanged` 가 `Guarded` 밖이라, 게임이 보호 없이 부르는 `OnLanguageChanged` 안에서 우리 예외가 게임 쪽으로
   샌다(2026-11-09 검토 5-11).
 - 게임 언어를 바꿔도 카탈로그의 아이템·콤보 이름과 효과 문장은 옛 언어로 남는다(2026-11-30 검토). F9 나 재시작으로 풀린다.
-- 실시간 검증의 첫 안내(`_simulationReason` 초기값)가 번역되지 않는다. 필드 초기화라 `Tr` 을 쓸 수 없다 - 생성자에서 새 Core
-  멤버를 부르면 판이 섞였을 때 플러그인이 뜨지 않는다. 첫 검증까지 HUD 경고와 자동 배치 거절 사유에 한국어가 잠깐 보인다.
 - F3 에서 언어를 게임 언어와 다르게 고정하면 빌린 글꼴에 그 글자가 없을 수 있다. 지금 확인하는 글자는 ▽①② 뿐이다
   (`NativeSkin`). 먼저 지금 언어의 표본 글자를 `HasCharacters` 로 본 결과를 진단에 남긴다(10분, STATUS 표의 화면 번역
   실기와 함께).
@@ -424,6 +476,10 @@
 - 번역 세부(2026-11-09 검토 7-29). "강화 양보 기준" 이 `Boost cap`/`強化上限` 이라 바로 뒤 "더 높은 레벨에도 놓일 수 있습니다" 와
   부딪힌다. 번체 `佈局` 은 번체 글꼴에 `佈` 가 없어 간체 글꼴로 빠지고 게임은 `配置` 를 쓴다. `auto-placement`/`Auto-place`,
   영어 `designations` 를 하나로 맞춘다.
+- 번역 용어(2026-12-01 검토, 확인 안 함). 영어 작업대가 아직 `altar` 다(위 7-13 과 함께). 화폐는 번체만 `葉子` 이고 넷은 골드다.
+  `Strings.Planning` 의 외국어 네 줄이 실제 버튼 이름(`Allow off`/`オフ許可`/`允许关闭`/`允許關閉`)과 다르다. 일본어 `タブレット合成機`
+  하나만 `石版` 이 아니다. 간체에 번체 표현 `套用` 이 두 곳 있다. 수동 진단 이름이 "F10 수동 진단"·"문제 진단(기본 F10)"·창작마당
+  설명의 "F10 오류 제보" 로 섞였다. 조사: `"목표 칸 {0}이…"`(`Strings.Runtime`), `"레벨 {1} 이 배수 {2} 로…"`(`Strings.Planning`).
 
 ### 런타임·업데이트
 
@@ -489,12 +545,40 @@
   ([성능](PERFORMANCE.md)의 "번호와 재현 자료").
 - F3 확장 줄의 `Title`·`Label`·`Choices` 에 길이 상한이 없다(`PlanExtensions`, 2026-11-30 검토). HUD 글에는 0.6.8 이 상한을 넣었다.
 - `Phrase` 의 숫자 문화권은 반쪽만 고쳐졌다(2026-11-30 검토). OS 가 de-DE 이면 `Phrase.Concat("a", 1.5).Korean` 이 `a1,5` 다.
-  지금 숫자를 직접 넘기는 호출이 없어 잠복이다.
+  지금 숫자를 직접 넘기는 호출이 없어 잠복이다. `Phrase.In(language)` 도 `CultureFor(language)` 를 넘기지 않는다는 주장과, HUD 의
+  직접 보간(`NativeHud`·`Plugin`·`BuildWindow` 의 `$"…{x:0.#}"`)이 OS 문화권을 써서 한 줄에 `+2.5  +1,8` 이 섞인다는 주장이 있다
+  (2026-12-01 검토, 확인 안 함).
 - 죽은 코드와 낡은 주석(2026-11-30 검토). `OnDestroy` 의 `LocalizationManager.Instance != null` 가드는 늘 참이다(게으른 싱글턴).
-  `PluginSettings` 의 "설정 창 단축키가 해제됐습니다" 분기와 그 번역 넷은 닿지 않는다. `NativeSkin.EmptyDot` 은 정해만 두고
-  그리는 곳이 없다. `Localization` 의 "지금 언어는 프로세스 하나에 하나다" 는 `Scope` 때문에 틀리게 됐다. BepInEx 판을 지운 뒤
+  `PluginSettings` 의 "설정 창 단축키가 해제됐습니다" 분기와 그 번역 넷은 닿지 않는다. `Localization` 의 "지금 언어는 프로세스 하나에 하나다" 는 `Scope` 때문에 틀리게 됐다. BepInEx 판을 지운 뒤
   남은 것 - `Host/Setting.Reloaded`(부르는 곳 없음), `ISettingStore.Bind` 의 `description` 인자, `FinishPreviousUpdate` 주석,
-  "두 판 모두" 주석 둘, `FrameCost` 의 "(씬 탐색)".
+  "두 판 모두" 주석 둘, `FrameCost` 의 "(씬 탐색)". `Directory.Build.props` 의 주석이 `metadata.json` 판을 저절로 만드는 것처럼
+  읽힌다(2026-12-01 검토).
+- **회전을 되돌리지 못한 안내가 사라진다**(2026-12-01 검토 H8, 코드로 확인). 회전이 실패하고 각도 되돌리기가 시간을 넘기면
+  `RequiresResync` 가 남는데, `ApplyPlanRoutine.Run` 의 그 갈래가 `Join(rotations.Failure, UncertainMessage())` 만 돌려줘
+  `rotations.Note`("석판의 각도를 되돌리지 못했습니다…")를 버린다. 참가자의 레벨 확인 3초 동안 `LevelDrift()` 가 한 번 예외를
+  내면 뒤에 맞아도 `DiagnosticError` 가 남는다는 주장도 있다(확인 안 함).
+- `PlanBuilder.Attempt` 가 입력 경계를 보지 않는다(2026-12-01 검토, 확인 안 함). 폭·높이 0 이하나 `Storage > Width × Height`,
+  격자 밖 석판·고정 석판, 같은 `InstanceId` 의 아이템 둘이 외부 `.replay`·손상 스냅샷으로 들어오면 나눗셈·색인·`ToDictionary`
+  예외가 난다. `PlanBuilder.Candidates` 는 `Kind`·카탈로그를 보기 전에 `DefinitionId` 로만 중복을 지워, 아티팩트와 석판이 같은
+  번호를 쓰면 하나가 빠진다.
+- `PlanExtensions` 의 신뢰 경계 빈틈(2026-12-01 검토, 확인 안 함). `Validate(ExtensionNotes, …)` 가 번호 0 이하와 아티팩트가 아닌
+  후보 꼬리표를 진단에 통과시킨다. `snapshot.Copy()` 가 확장의 `try` 안이라 컬렉션이 null 인 스냅샷 하나가 확장을 모두 끈다.
+  `Notes()` 도중 꺼진 확장의 글도 반환에 합쳐진다. `OptionGroups` 가 이미 꺼진 확장의 `Title` 을 먼저 부른다.
+  `Validate(CharmValueFile)` 에 항목 수·`ByLevel` 수·`Note`·`Tags`·`Sources` 의 개수·길이 상한이 없다. `PlanNotes.Candidate` 가
+  안쪽 가변 객체를 그대로 돌려준다.
+- `DiagnosticArchive.ReadReport` 의 XML 주석이 `Read` 와 같은 검증을 약속하지만 항목 수·중복·허용 목록을 보지 않는다.
+  `DiagnosticText.AppendGame` 은 한 줄짜리 긴 스택이 64KB 를 넘으면 방금 넣은 항목까지 비운다(2026-12-01 검토, 확인 안 함).
+- 경계·파싱(2026-12-01 검토, 확인 안 함). `PresetCode` 의 문화권 의존 `int.TryParse` 와 합계 넘침, `GrowthWorth` 의 `int` 곱 넘침,
+  `Il` 의 음수 `InlineSwitch` 무한 반복, `CatalogBundleStore` 의 `Enum.IsDefined` 누락. `OfferReader` 가 후보 중복을 `InstanceID`
+  로만 지워 번호 0 인 아이템이 여럿이면 하나만 남는다.
+- 진단 서버의 작은 것(2026-12-01 검토, 확인 안 함). `DiagnosticStore` 가 `async` 안에서 동기 파일·ZIP 을 읽고 손상 파일은 캐시하지
+  않아 목록마다 최대 16MB 를 다시 푼다. 저장 폴더를 못 읽으면 `DeleteExpired` 가 `_health.Failure` 를 갱신하지 않고 500 을 낸다.
+  볼륨에서 손으로 지운 파일이 메모리 캐시에 남는다. `--healthcheck` 가 8080 을 박아 두고, `/health/` 가 400 이며, 내려받기 파일명이
+  원래 대소문자를 그대로 쓴다.
+- 플러그인의 작은 것(2026-12-01 검토, 확인 안 함). `PlanApplier` 가 `Host.Log.Warning` 대신 `UnityEngine.Debug.LogWarning` 을
+  부른다. Unity 객체(`PlayerAvatar`, `InputActionReference`)에 `?.` 를 쓴다(`Plugin`, `BuildWindow`). `SettingChanged` 익명 구독을
+  풀지 않는다. F3 에서 언어·크기를 바꾸면 창을 닫았다 다음 프레임에 열어 한 프레임 동안 시간이 흐른다. 이동 저장이 여백 상한
+  120 에 잘려도 화면은 그대로 두었다가 다음 재구성 때 튄다(`_builtLayout = _settings.Layout`).
 
 ### 운영·공개
 
@@ -504,6 +588,8 @@
   없다.
 - **한 사람이 멈췄을 때의 계획이 없다**(검토 7-6, 3시간). 자산·접근 권한·`deploy/diagnostics` 보관처·중단 절차를
   적은 문서가 없고, 포크가 바꿔야 할 상수(`DiagnosticUploadClient` 의 주소)도 README 에 없다.
+- 창작마당 설명글과 `metadata.json` 이 F10 수동 제보만 말하고 첫 실행에 뜨는 오류 자동 전송 동의 창을 말하지 않는다
+  (2026-12-01 검토). 창작마당 규칙 5 의 고지 범위([약관](LEGAL.md))에 맞는지 보고 한 줄을 더한다.
 - 공개 저장소의 작은 것(검토 7-7). `check.ps1` 이 디컴파일 산출물 스테이징을 막지 않는다. `CONTRIBUTING.md`·이슈 템플릿·
   `SECURITY.md` 가 없다.
 
