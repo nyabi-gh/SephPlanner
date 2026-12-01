@@ -453,6 +453,12 @@ namespace SephPlanner.Core.Runtime
                     yield break;
                 }
 
+                if (_port.PlayerBusy is { } busy)
+                {
+                    outcome.Failure = busy;
+                    yield break;
+                }
+
                 if (!BudgetLeft())
                 {
                     outcome.Failure = new Phrase("서버 반영이 느려 {0:0}초 안에 끝내지 못해 자동 배치를 중단했습니다.", PhaseTimeout);
@@ -561,6 +567,13 @@ namespace SephPlanner.Core.Runtime
                 {
                     outcome.Note = Join(
                         new Phrase("되돌리기가 {0:0}초 안에 끝나지 않아 인벤토리가 중간 상태로 남았습니다.", PhaseTimeout), Recovery());
+                    yield break;
+                }
+
+                if (_port.PlayerBusy != null)
+                {
+                    outcome.Note = Join(
+                        new Phrase("아이템을 집어 들었거나 쓰러져 있어 되돌리지 않았습니다. 인벤토리가 중간 상태로 남았습니다."), Recovery());
                     yield break;
                 }
 

@@ -90,7 +90,7 @@ namespace SephPlanner.Plugin
                 // 단계마다 프레임을 쓰는데, 호스트의 적용은 키를 누른 그 프레임에 통째로 끝나야
                 // 한다 - 중간에 프레임이 끼면 그 사이에 게임 상태가 바뀔 수 있고, 그러면
                 // 원자적이라는 전제가 무너진다.
-                var port = new GridInventoryPort(setup.Inventory);
+                var port = new GridInventoryPort(setup.Avatar, setup.Inventory);
                 routine = new ApplyPlanRoutine(
                     command, port, () => Time.unscaledTime, allowMultiplayer);
                 _routine = routine;
@@ -121,6 +121,7 @@ namespace SephPlanner.Plugin
         {
             public Phrase Failure;
             public string DiagnosticError;
+            public PlayerAvatar Avatar;
             public GridInventory Inventory;
         }
 
@@ -165,7 +166,7 @@ namespace SephPlanner.Plugin
                 var error = Validate(command, inventory, livePlacementFingerprint, liveWeaponId);
                 if (error != null) return Denied(error);
 
-                return new Preparation { Inventory = inventory };
+                return new Preparation { Avatar = avatar, Inventory = inventory };
             }
             catch (Exception ex)
             {
@@ -264,17 +265,28 @@ namespace SephPlanner.Plugin
         /// </summary>
         private sealed class GridInventoryPort : IInventoryPort
         {
+            private readonly PlayerAvatar _avatar;
             private readonly GridInventory _inventory;
             public string DiagnosticError { get; private set; }
 
-            public GridInventoryPort(GridInventory inventory)
+            public GridInventoryPort(PlayerAvatar avatar, GridInventory inventory)
             {
+                _avatar = avatar;
                 _inventory = inventory;
             }
 
             public bool Alive => _inventory != null;
             public bool WritesLandImmediately => NetworkServer.active;
             public bool IsMultiplayerSession => GameReader.IsMultiplayerSession();
+
+            public Phrase PlayerBusy
+            {
+                get
+                {
+                    if (_avatar != null && _avatar.IsDead) return AutoPlacePolicy.DownedRefused();
+                    return GameReader.HoldingPickedItem() ? AutoPlacePolicy.HoldingItemRefused() : null;
+                }
+            }
             public GridSpec Grid => new GridSpec(_inventory.Width, _inventory.Height, _inventory.CurrentInventoryStorage);
 
             public Phrase StateError

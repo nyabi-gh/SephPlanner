@@ -30,6 +30,13 @@ namespace SephPlanner.Core.Runtime
         Phrase? StateError { get; }
 
         /// <summary>
+        /// 플레이어가 아이템을 집어 들었거나 쓰러져 있으면 그 까닭, 아니면 null. 시작할 때 거르지만 참가자의 적용은 여러 초
+        /// 걸려 그 사이에 바뀔 수 있어 쓰기마다 본다. 게임의 집기는 아이템이 아니라 칸을 쥐고 있어, 그동안 옮기면 그 칸으로
+        /// 옮겨진 다른 아이템이 팔리거나 옮겨진다.
+        /// </summary>
+        Phrase? PlayerBusy { get; }
+
+        /// <summary>
         /// 지금 가방의 격자. 참가자의 적용은 여러 초 걸려 그 사이 레벨업 등으로 칸이 열릴 수 있다.
         /// </summary>
         GridSpec Grid { get; }

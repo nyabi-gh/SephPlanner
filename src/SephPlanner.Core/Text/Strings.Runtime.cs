@@ -46,6 +46,7 @@ namespace SephPlanner.Core.Text
             new Entry("자동 배치 중 - 이동 {0}/{1}", "Auto-placing - move {0}/{1}", "自動配置中 - 移動 {0}/{1}", "自动布局中 - 移动 {0}/{1}", "自動佈局中 - 移動 {0}/{1}"),
             new Entry("자동 배치 - 되돌리는 중", "Auto-place - reverting", "自動配置 - 元に戻しています", "自动布局 - 正在还原", "自動佈局 - 正在還原"),
             new Entry("되돌리는 중 인벤토리가 사라져 중간 상태로 남았습니다.", "The inventory disappeared while reverting and was left half-arranged.", "元に戻す途中でバッグが消え、途中の状態のままです。", "还原时背包消失，停留在中间状态。", "還原時背包消失，停留在中間狀態。"),
+            new Entry("아이템을 집어 들었거나 쓰러져 있어 되돌리지 않았습니다. 인벤토리가 중간 상태로 남았습니다.", "Nothing was reverted because you are holding an item or are down, leaving the inventory half-arranged.", "アイテムを持ち上げているか倒れているため元に戻しませんでした。バッグが途中の状態のままです。", "由于你正拿着物品或已倒下，未进行还原，背包停留在中间状态。", "由於你正拿著物品或已倒下，未進行還原，背包停留在中間狀態。"),
             new Entry("되돌리기가 {0:0}초 안에 끝나지 않아 인벤토리가 중간 상태로 남았습니다.", "Reverting did not finish within {0:0} seconds, leaving the inventory half-arranged.", "元に戻す操作が{0:0}秒以内に終わらず、バッグが途中の状態のままです。", "还原未能在{0:0}秒内完成，背包停留在中间状态。", "還原未能在{0:0}秒內完成，背包停留在中間狀態。"),
             new Entry("되돌릴 칸의 아이템이 바뀌어 추가로 옮기지 않았습니다. 현재 배치를 확인하세요.", "An item in a slot to revert changed, so nothing more was moved. Check the current layout.", "元に戻す枠のアイテムが変わったため、これ以上は動かしていません。現在の配置を確認してください。", "要还原的格子中的物品已变化，未再继续移动。请检查当前布局。", "要還原的格子中的物品已變化，未再繼續移動。請檢查目前佈局。"),
             new Entry("되돌리기도 실패해 인벤토리가 중간 상태로 남았습니다({0}).", "Reverting also failed, leaving the inventory half-arranged ({0}).", "元に戻す操作も失敗し、バッグが途中の状態のままです（{0}）。", "还原也失败了，背包停留在中间状态（{0}）。", "還原也失敗了，背包停留在中間狀態（{0}）。"),

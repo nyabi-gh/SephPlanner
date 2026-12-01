@@ -30,6 +30,8 @@ public class ApplyPlanRoutineTests
         public GridSpec Grid { get; set; } = new(Width, Height, Storage);
         public string? StateError { get; set; }
         Phrase? IInventoryPort.StateError => StateError == null ? null : Phrase.Verbatim(StateError);
+        public bool Holding { get; set; }
+        Phrase? IInventoryPort.PlayerBusy => Holding ? AutoPlacePolicy.HoldingItemRefused() : null;
 
         /// <summary>참가자 모드에서 쓰기가 반영되기까지 걸리는 시간(초).</summary>
         public double Latency { get; set; }
@@ -959,6 +961,39 @@ public class ApplyPlanRoutineTests
         AssertContains("멀티플레이 세션이 되어", routine.Result.Korean);
         Assert.Equal(10, inventory.Cells[At(0, 0)]);
         Assert.Equal(11, inventory.Cells[At(1, 0)]);
+    }
+
+    /// <summary>
+    /// 집기 검사가 시작할 때 한 번뿐이면, 참가자가 서버 응답을 기다리는 동안 집은 칸에 다른 아이템이 옮겨진다.
+    /// 집은 동안에는 더 옮기지도 되돌리지도 않는다.
+    /// </summary>
+    [Fact]
+    public void PickingUpAnItemMidwayStopsTheParticipantsMovesAndRollback()
+    {
+        var (inventory, clock) = Guest();
+        inventory.Cells[At(0, 0)] = 10;
+        inventory.Cells[At(1, 0)] = 11;
+        var command = Command(Charm(10, At(0, 0), At(2, 0)), Charm(11, At(1, 0), At(3, 0)));
+
+        var routine = Routine(command, inventory, clock);
+        var run = routine.Run();
+        var swapsWhenPicked = -1;
+        inventory.AfterSwap = _ =>
+        {
+            if (swapsWhenPicked >= 0) return;
+            inventory.Holding = true;
+            swapsWhenPicked = inventory.Log.Count;
+        };
+        while (run.MoveNext())
+        {
+            clock.Now += 0.1;
+            inventory.Settle();
+        }
+
+        Assert.Equal(swapsWhenPicked, inventory.Log.Count);
+        AssertContains("아이템을 집어 든 동안에는", routine.Result.Korean);
+        AssertContains("되돌리지 않았습니다", routine.Result.Korean);
+        Assert.DoesNotContain("원래 배치로 되돌렸습니다", routine.Result.Korean);
     }
 
     [Fact]
