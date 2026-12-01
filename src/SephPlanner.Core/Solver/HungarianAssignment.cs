@@ -80,9 +80,10 @@ namespace SephPlanner.Core.Solver
         {
             if (rows > columns) throw new ArgumentException("행 수가 열 수보다 많습니다.", nameof(cost));
 
-            // 유한성 검사는 최내곽이 아니라 입력에서 한 번, 열을 고를 때마다 한 번 한다. 게임의 Mono 에서는 최내곽의 검사만으로
-            // 배정이 1.35배 느렸다. 유한한 입력에서도 아주 큰 값이면 전위가 넘칠 수 있는데, 그때 생긴 무한이나 NaN 은 고른
-            // delta 에 드러난다(NaN 은 CompareTo 에서 가장 작아 반드시 뽑힌다).
+            // 유한성 검사는 최내곽이 아니라 입력에서 한 번, 열을 고를 때마다 한 번, 끝에서 전위에 한 번 한다. 게임의 Mono 에서는
+            // 최내곽의 검사만으로 배정이 1.35배 느렸다. 유한한 입력에서도 아주 큰 값이면 전위가 넘칠 수 있고, 넘친 값이 고른
+            // delta 에 드러나지 않은 채 틀린 배정을 낼 수 있다(앞 단계의 비교가 뒤 단계의 NaN 을 가린다). 전위는 유한한 delta
+            // 로만 바뀌므로 한 번 넘치면 끝까지 유한하지 않게 남아, 끝에서 보면 놓치지 않는다.
             for (var row = 0; row < rows; row++)
                 for (var column = 0; column < columns; column++)
                     if (cost[row, column].HasNonFinite)
@@ -157,6 +158,11 @@ namespace SephPlanner.Core.Solver
                 while (current != 0);
             }
 
+            for (var row = 1; row <= rows; row++)
+                if (rowPotential[row].HasNonFinite) throw Overflowed();
+            for (var column = 1; column <= columns; column++)
+                if (columnPotential[column].HasNonFinite) throw Overflowed();
+
             var assignment = new int[rows];
             for (var i = 0; i < rows; i++) assignment[i] = -1;
 
@@ -168,5 +174,8 @@ namespace SephPlanner.Core.Solver
             }
             return assignment;
         }
+
+        private static InvalidOperationException Overflowed() =>
+            new InvalidOperationException("배정 비용이 너무 커서 계산 중에 값이 넘쳤습니다. 계산을 계속할 수 없습니다.");
     }
 }

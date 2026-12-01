@@ -115,11 +115,11 @@ public class HungarianAssignmentTests
         Assert.Throws<InvalidOperationException>(() => HungarianAssignment.Solve(negInf, out _));
     }
 
-    /// <summary>입력은 유한해도 전위가 넘칠 만큼 크면, 멈추지 않고 온전한 배정을 내거나 거절해야 한다.</summary>
+    /// <summary>입력은 유한해도 전위가 넘칠 만큼 크면, 멈추지 않고 최적 배정을 내거나 거절해야 한다.</summary>
     [Theory]
     [InlineData(1e308)]
     [InlineData(1.7e308)]
-    public void HungarianAssignmentWithHugeFiniteCostsEndsWithAWholeAssignmentOrRejects(double big)
+    public void HungarianAssignmentWithHugeFiniteCostsEndsWithTheBestAssignmentOrRejects(double big)
     {
         var random = new Random(1);
         for (var trial = 0; trial < 200; trial++)
@@ -133,7 +133,37 @@ public class HungarianAssignmentTests
             catch (InvalidOperationException) { continue; }
             Assert.All(assignment, column => Assert.InRange(column, 0, 4));
             Assert.Equal(assignment.Length, assignment.Distinct().Count());
+            AssertBest(cost, assignment);
         }
+    }
+
+    /// <summary>
+    /// 전위가 넘친 채 delta 는 유한하게 골라져 예외 없이 최적이 아닌 배정(0, 2, 1 - 합 약 0)을 내던 행렬이다.
+    /// 최적은 (2, 0, 1) 로 합이 -7e307 이다.
+    /// </summary>
+    [Fact]
+    public void AnOverflowThatNoChosenDeltaShowsIsStillRejected()
+    {
+        var cost = new[,] { { 1, -1e308, 1e308 }, { 0, 0, 1.7e308 }, { 1e308, -1.7e308, 1e308 } };
+
+        int[] assignment;
+        try { assignment = HungarianAssignment.Solve(cost, out _); }
+        catch (InvalidOperationException) { return; }
+        AssertBest(cost, assignment);
+    }
+
+    /// <summary>합이 넘치지 않게 줄여서 완전 탐색과 견준다.</summary>
+    private static void AssertBest(double[,] cost, int[] assignment)
+    {
+        var rows = cost.GetLength(0);
+        var columns = cost.GetLength(1);
+        var scaled = new double[rows, columns];
+        for (var row = 0; row < rows; row++)
+            for (var column = 0; column < columns; column++)
+                scaled[row, column] = cost[row, column] / 1e300;
+        var total = 0.0;
+        for (var row = 0; row < rows; row++) total += scaled[row, assignment[row]];
+        Assert.Equal(BestPossible(scaled, rows, columns), total, 6);
     }
 
     /// <summary>
