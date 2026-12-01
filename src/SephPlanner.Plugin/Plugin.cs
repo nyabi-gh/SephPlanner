@@ -78,6 +78,7 @@ namespace SephPlanner.Plugin
         private bool _cachedAutoPlaceNetServer;
         private bool _cachedAutoPlaceNetClient;
         private bool _cachedAutoPlaceDowned;
+        private bool _cachedAutoPlaceHolding;
         private Vector2 _moveSavedMargin;
         private float _hideToastUntil;
         private DiagnosticCapture _pendingDiagnostic;
@@ -1316,6 +1317,7 @@ namespace SephPlanner.Plugin
             var netServer = NetworkServer.active;
             var netClient = NetworkClient.active;
             var downed = LocalPlayerDowned();
+            var holding = GameReader.HoldingPickedItem();
             if (_cachedAutoPlacePoll == _pollRevision &&
                 ReferenceEquals(_cachedAutoPlaceSnapshot, _lastSnapshot) &&
                 ReferenceEquals(_cachedAutoPlaceLatest, latest) &&
@@ -1332,7 +1334,8 @@ namespace SephPlanner.Plugin
                 _cachedAutoPlaceQueryVerified == queryVerified &&
                 _cachedAutoPlaceNetServer == netServer &&
                 _cachedAutoPlaceNetClient == netClient &&
-                _cachedAutoPlaceDowned == downed)
+                _cachedAutoPlaceDowned == downed &&
+                _cachedAutoPlaceHolding == holding)
                 return _cachedAutoPlaceAllowed;
 
             _cachedAutoPlacePoll = _pollRevision;
@@ -1352,6 +1355,7 @@ namespace SephPlanner.Plugin
             _cachedAutoPlaceNetServer = netServer;
             _cachedAutoPlaceNetClient = netClient;
             _cachedAutoPlaceDowned = downed;
+            _cachedAutoPlaceHolding = holding;
             _cachedAutoPlaceAllowed = AutoPlaceAvailability(
                 _lastSnapshot, state, _currentPlacementFingerprint, _currentCatalogGeneration).Allowed;
             return _cachedAutoPlaceAllowed;
