@@ -224,7 +224,8 @@ namespace SephPlanner.Core.Solver
         public CharmValueFile Export() => new CharmValueFile
         {
             Version = 1,
-            Charms = new List<CharmValueEntry>(_entries),
+            // 내보낸 쪽(재현 자료)은 진단 전송 전에 글 칸을 가린다. 항목을 함께 쓰면 그 가림이 계산 중인 책까지 바꾼다.
+            Charms = _entries.ConvertAll(entry => entry.Copy()),
         };
 
         /// <summary>

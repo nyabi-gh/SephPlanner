@@ -6,6 +6,7 @@ using SephPlanner.Core.Extensions;
 using SephPlanner.Core.Model;
 using SephPlanner.Core.Planning;
 using SephPlanner.Core.Runtime;
+using SephPlanner.Core.Solver;
 using SephPlanner.Core.Tablets;
 using SephPlanner.Diagnostics;
 using SephPlanner.Plugin;
@@ -797,6 +798,32 @@ public sealed class DiagnosticTests
         Assert.Contains("see /home/user", body);
         Assert.DoesNotContain("SecretUser", capture.Files["report.json"]);
         Assert.DoesNotContain("tok888", capture.Files["report.json"]);
+    }
+
+    [Fact]
+    public void DiagnosticCaptureLeavesTheLiveValueBookUnredacted()
+    {
+        using var directory = new DiagnosticTestDirectory();
+        var capture = new DiagnosticCapture(new DiagnosticText(), _ => { }, directory.Path);
+        var entry = new CharmValueEntry
+        {
+            Id = "Charm",
+            Tier = 3,
+            Note = @"C:\Users\SecretUser\notes",
+            Tags = { "/Users/SecretUser/t" },
+            Sources = { "https://x.test?token=tok777" },
+        };
+        var preferences = new PlanPreferences { CharmValues = new CharmValueBook(new CharmValueFile { Charms = { entry } }) };
+        var replay = new PlanReplay { Preferences = ReplayPreferences.From(preferences) };
+        var original = Path.Combine(directory.Path, "original.replay");
+        PlanReplayFile.Write(original, Newtonsoft.Json.JsonConvert.SerializeObject(replay, Newtonsoft.Json.Formatting.Indented));
+
+        capture.Collect("plan.replay", () => capture.WriteReplayCopy(replay, original));
+
+        Assert.DoesNotContain("SecretUser", capture.Files["plan.replay"]);
+        Assert.Equal(@"C:\Users\SecretUser\notes", entry.Note);
+        Assert.Equal("/Users/SecretUser/t", Assert.Single(entry.Tags));
+        Assert.Equal("https://x.test?token=tok777", Assert.Single(entry.Sources));
     }
 
     [Fact]
