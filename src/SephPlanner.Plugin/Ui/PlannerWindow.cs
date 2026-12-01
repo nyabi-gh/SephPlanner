@@ -102,6 +102,9 @@ namespace SephPlanner.Plugin.Ui
             _hint.text = hint;
             Refresh();
             _panel.defaultSelectable = DefaultFocus;
+            // 창들은 같은 그리기 순서를 쓰고 한 번 지으면 다시 쓰므로, 먼저 지은 창은 나중에 지은 창 밑에 남는다.
+            // 그러면 설정 창에서 연 동의 창이 설정 창 뒤에 가려 조작이 넘어간 창이 보이지 않았다.
+            _panel.transform.SetAsLastSibling();
             _panel.Open();
         }
 
