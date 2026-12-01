@@ -928,7 +928,7 @@ namespace SephPlanner.Plugin.Ui
                 // 빌드에 맞는 후보는 색만으로 가르지 않는다. 제2색맹에서는 그 색과 보통 글자가 거의 같다.
                 var matches = advice.MatchesPriority || advice.MatchesPreset;
                 var row = _offers.Add(
-                    (picked ? "> " : "") + (matches ? "● " : "") + advice.Candidate.Name, Detail(advice, note),
+                    (picked ? "> " : "") + (matches ? _skin.FilledDot + " " : "") + advice.Candidate.Name, Detail(advice, note),
                     picked ? NativeSkin.GoldEdge : NameTone(advice));
                 var gold = frame.Gold;
                 var values = frame.Values;
@@ -1197,7 +1197,7 @@ namespace SephPlanner.Plugin.Ui
 
                 if (text.Length > 0) text.Append("  ");
                 text.Append(Tint(
-                    (priority ? "● " : "") + name + " " + counts[id],
+                    (priority ? _skin.FilledDot + " " : "") + name + " " + counts[id],
                     priority ? NativeSkin.Mint : NativeSkin.TextDim));
             }
 
