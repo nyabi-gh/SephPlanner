@@ -737,6 +737,21 @@ public sealed class DiagnosticTests
         Assert.Equal("x\n<시간 초과로 가림>", DiagnosticText.SafeReplace(slow, "c\n" + stuck, "x"));
     }
 
+    /// <summary>줄마다 시간을 넘기는 글은 줄 수만큼 기다리지 않는다. 넘긴 뒤의 줄은 원문 없이 가린 표시만 간다.</summary>
+    [Fact]
+    public void LineByLineRedactionStopsWaitingAfterOneTimeoutsWorth()
+    {
+        var slow = new System.Text.RegularExpressions.Regex(@"(a+)+$|c", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromMilliseconds(50));
+        var stuck = new string('a', 40) + "!";
+        var text = string.Join("\n", Enumerable.Repeat(stuck, 200)) + "\nc";
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var redacted = DiagnosticText.SafeReplace(slow, text, "x");
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), watch.Elapsed.ToString());
+        Assert.All(redacted.Split('\n'), line => Assert.Equal("<시간 초과로 가림>", line));
+    }
+
     [Fact]
     public void DiagnosticTextDoesNotOverRedactPlainProseOrLowercaseRoutes()
     {

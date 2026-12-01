@@ -95,9 +95,17 @@ namespace SephPlanner.Core.Runtime
             catch (RegexMatchTimeoutException)
             {
                 if (!text.Contains('\n')) return "<시간 초과로 가림>";
+                // 줄마다 제한이 새로 붙으므로 줄 수만큼 기다릴 수 있다. 수집은 메인 스레드에서도 돌아, 줄 폴백 전체에도
+                // 같은 제한을 한 번 더 둔다. 넘긴 뒤의 줄은 원문 대신 가린 표시로 보낸다.
+                var budget = System.Diagnostics.Stopwatch.StartNew();
                 var lines = text.Split('\n');
                 for (var i = 0; i < lines.Length; i++)
                 {
+                    if (budget.Elapsed > pattern.MatchTimeout)
+                    {
+                        lines[i] = "<시간 초과로 가림>";
+                        continue;
+                    }
                     try { lines[i] = pattern.Replace(lines[i], replacement); }
                     catch (RegexMatchTimeoutException) { lines[i] = "<시간 초과로 가림>"; }
                 }
