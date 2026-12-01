@@ -405,6 +405,24 @@ public class OfferAdvisorTests
         Assert.DoesNotContain(advice, a => a.Displacement?.InstanceId == 10);
     }
 
+    /// <summary>번호로 가리킬 수 없는 아이템은 계획이 옮기지도 버리지도 못하므로 밀려날 자리로 내밀지 않는다.</summary>
+    [Fact]
+    public void AFullBagDoesNotDisplaceAnImmovableArtifact()
+    {
+        var problem = new PlacementProblem { Grid = new GridSpec(6, 7, 1) };
+        problem.Charms.Add(new CharmSlot
+        {
+            InstanceId = -1,
+            Immovable = true,
+            Definition = new CharmDefinition { MaxLevel = 5 },
+        });
+        problem.CurrentCharms[-1] = new GridPos(0, 0);
+
+        var advice = OfferAdvisor.Rank(problem, new[] { Charm("candidate") }, gold: 0);
+
+        Assert.DoesNotContain(advice, a => a.Displacement?.InstanceId == -1);
+    }
+
     [Fact]
     public void EqualDisplacementsUseTheLowestInstanceId()
     {

@@ -97,7 +97,7 @@ namespace SephPlanner.Core.Solver
                 else
                 {
                     var charm = trial.Charms.First(c => c.InstanceId == candidate.InstanceId);
-                    if (charm.IsFiller || charm.Held || charm.Retained || charm.Definition.CannotDiscard) continue;
+                    if (charm.IsFiller || charm.Held || charm.Retained || charm.Immovable || charm.Definition.CannotDiscard) continue;
                     name = Naming.Of(charm.Definition.Names, charm.Definition.Id, Tr("아티팩트"));
                     trial.Charms.Remove(charm);
                     trial.CurrentCharms.Remove(candidate.InstanceId);

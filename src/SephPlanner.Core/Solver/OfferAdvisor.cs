@@ -412,7 +412,7 @@ namespace SephPlanner.Core.Solver
             var currentCounts = ComboCounting.CountAt(problem, problem.CurrentCharms);
             foreach (var charm in problem.Charms.OrderBy(value => value.InstanceId))
             {
-                if (charm.Retained || charm.Definition.CannotDiscard) continue;
+                if (charm.Retained || charm.Immovable || charm.Definition.CannotDiscard) continue;
 
                 // 효과를 내는 석판이 칸을 막으려고 세운 채움이다. 채움만 덜면 석판은 남은 채 칸만 빈다.
                 if (problem.PinnedTablets.ContainsKey(charm.InstanceId)) continue;
