@@ -200,7 +200,7 @@ public sealed class DiagnosticStore : IDisposable
                 ? ("", "")
                 : (Shown(note.CategoryLabel ?? "", MaximumLabelLength), Shown(note.Text ?? "", DiagnosticNote.MaximumTextLength));
         }
-        catch (Exception exception) when (exception is IOException or InvalidDataException or JsonException or DecoderFallbackException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or DecoderFallbackException)
         {
             return ("", "");
         }

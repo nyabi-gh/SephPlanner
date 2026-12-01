@@ -249,6 +249,31 @@ public sealed class DiagnosticServerTests
         Assert.StartsWith(" [2J첫 줄\n가", note);
     }
 
+    /// <summary>
+    /// 권한이 막힌 파일 하나는 메모 없이 보이고, 목록 전체를 500 으로 깨뜨리지 않는다. 내용도 상해 있어 root 로 돌아
+    /// 권한이 걸리지 않을 때도 같은 답이 나온다. 권한을 막는 길이 Unix 파일 모드라 Windows 에서는 보지 않는다 - 수집 서버는
+    /// Linux 에서 돈다.
+    /// </summary>
+    [Fact]
+    public async Task AnUnreadableReportIsListedWithoutItsNote()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        await using var server = await DiagnosticTestServer.StartAsync();
+        var id = Guid.NewGuid();
+        var path = Path.Combine(server.Options.StorageDirectory, id.ToString("N") + ".zip");
+        await File.WriteAllBytesAsync(path, new byte[] { 1, 2, 3 });
+        File.SetUnixFileMode(path, UnixFileMode.None);
+        try
+        {
+            server.Authorize();
+            using var list = await server.Client.GetAsync("/admin/reports");
+            Assert.Equal(HttpStatusCode.OK, list.StatusCode);
+            using var json = JsonDocument.Parse(await list.Content.ReadAsStringAsync());
+            Assert.Equal("", Assert.Single(json.RootElement.EnumerateArray()).GetProperty("note").GetString());
+        }
+        finally { File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite); }
+    }
+
     [Fact]
     public async Task OneSourceCannotFillTheArchiveForEveryoneElse()
     {
