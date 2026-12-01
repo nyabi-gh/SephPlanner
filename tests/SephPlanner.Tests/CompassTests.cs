@@ -343,4 +343,29 @@ public class CompassTests
         Assert.Equal(0, switchedOff.PriorityComboMatches);
         Assert.Contains(4, switchedOff.UnmatchedComboCharms);
     }
+
+    /// <summary>
+    /// 지정 콤보 진행도도 켜진 나침반 옆의 꺼진 나침반을 콤보 수에 넣지 않는다. 넣으면 다음 단계까지 남은 수를
+    /// 하나 적게 보고 단계를 채우는 자리를 덜 쳐준다.
+    /// </summary>
+    [Fact]
+    public void ASwitchedOffNeighborDoesNotRaiseThePriorityComboProgress()
+    {
+        var combo = new ComboDefinition { Id = "EMBER", Thresholds = { 3, 5 } };
+        var problem = Problem(new GridSpec(2, 2, 4),
+            (Root(1, "EMBER"), new GridPos(0, 0)),
+            (Root(2, "EMBER"), new GridPos(1, 0)),
+            (DamageUp(4), new GridPos(0, 1)),
+            (DamageUp(5), new GridPos(1, 1)));
+        problem.PriorityCategories.Add("EMBER");
+        problem.Combos = id => id == "EMBER" ? combo : null;
+        problem.FixedEffects.Add(new FixedEffectCell { Position = new GridPos(1, 1), Disable = 1 });
+        // 게임은 꺼진 나침반을 세지 않고 그 카테고리를 비워 보낸다.
+        problem.ComboCounts = new Dictionary<string, int> { ["EMBER"] = 3 };
+        problem.Charms[2].ObservedCategories = new List<string> { "EMBER" };
+        problem.Charms[3].ObservedCategories = new List<string>();
+
+        var withoutNeighbors = ComboCounting.CountFor(problem, problem.Charms[2], "EMBER", null);
+        Assert.Equal(problem.ComboStep(combo, withoutNeighbors, out _, out _), Score(problem).PriorityComboProgress, 9);
+    }
 }

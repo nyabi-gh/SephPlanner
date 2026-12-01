@@ -146,7 +146,7 @@ namespace SephPlanner.Core.Solver
                 var combo = problem.Combos?.Invoke(category);
                 if (combo != null)
                     progress += problem.ComboStep(combo,
-                        ComboCounting.CountFor(problem, charm, category, neighbors), out _, out _);
+                        ComboCounting.CountFor(problem, charm, category, neighbors, activity), out _, out _);
             }
             return matched;
         }
