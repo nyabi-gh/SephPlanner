@@ -120,6 +120,56 @@ public class FixedEffectTrackerTests
         Assert.False(tracker.Trustworthy);
     }
 
+    /// <summary>
+    /// 모순을 알린 다음 폴링은 배치도 값도 그대로다. 그 관측이 모순을 풀면 막힘이 0.25초 만에 사라지고
+    /// F8 이 열렸다.
+    /// </summary>
+    [Fact]
+    public void TheNextUnchangedReadingKeepsTheContradiction()
+    {
+        var tracker = new FixedEffectTracker();
+
+        tracker.Observe(Extracted((0, 0, 1)), "t@0,0", "a");
+        tracker.Observe(Extracted((0, 0, 2)), "t@0,0", "b");
+        tracker.Observe(Extracted((0, 0, 3)), "t@0,0", "c");
+        tracker.Observe(Extracted((0, 0, 3)), "t@0,0", "c");
+
+        Assert.True(tracker.Contradicted);
+        Assert.False(tracker.Trustworthy);
+        Assert.Contains("배치", tracker.Reason!.Korean);
+    }
+
+    [Fact]
+    public void TheNextUnchangedReadingKeepsAnOverproduction()
+    {
+        var tracker = new FixedEffectTracker();
+        tracker.Observe(Extracted((0, 0, 1)), "t@0,0", "a");
+        tracker.Observe(
+            new FixedEffectResidualResult { Status = FixedEffectResidualStatus.Overproduced, Reason = Phrase.Verbatim("칸 (0, 0)") },
+            "t@0,0", "a");
+
+        tracker.Observe(Extracted((0, 0, 1)), "t@0,0", "a");
+
+        Assert.True(tracker.Contradicted);
+        Assert.False(tracker.Trustworthy);
+        Assert.Equal("칸 (0, 0)", tracker.Reason!.Korean);
+    }
+
+    [Fact]
+    public void AContradictionClearsWhenTheLayerHoldsAcrossAMove()
+    {
+        var tracker = new FixedEffectTracker();
+        tracker.Observe(Extracted((0, 0, 1)), "t@0,0", "a");
+        tracker.Observe(Extracted((0, 0, 2)), "t@0,0", "b");
+        tracker.Observe(Extracted((0, 0, 3)), "t@0,0", "c");
+
+        tracker.Observe(Extracted((0, 0, 3)), "t@0,0", "d");
+
+        Assert.False(tracker.Contradicted);
+        Assert.True(tracker.Trustworthy);
+        Assert.Null(tracker.Reason);
+    }
+
     [Fact]
     public void AnEngravedTabletChangesTheLayerWithoutBlame()
     {

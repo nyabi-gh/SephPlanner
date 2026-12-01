@@ -115,6 +115,7 @@ namespace SephPlanner.Core.Tablets
                 }
                 _sources = sources;
                 _arrangement = arrangement;
+                if (Contradicted) return;
                 Trustworthy = true;
                 Reason = null;
                 return;
