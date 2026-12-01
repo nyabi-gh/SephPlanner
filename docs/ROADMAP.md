@@ -105,6 +105,11 @@
 
 ### 솔버
 
+- **게임 1.0.33 지원을 걷어낸다 - 0.6.8 배포 뒤에**(2026-12-01 사용자 결정, 시점도 사용자가 골랐다). 1.0.33 판 사용자를 더 받치지
+  않아도 된다. 걷을 것은 Core 의 `Compass.Is` 로 가르는 옛 침 갈래(`PositionalWorth`·`DirectedCharmSupport`·`PlacementSolver`·
+  `PriorityPlacement`·`ComboCounting`·`Explain`·`CriticalCap` 등), 플러그인의 이름으로 읽기(`ItemCatalog.DerivesFrom` 등 - 직접
+  참조로 바꿀 수 있다), 침 시험, 문서의 두 판 지원 규칙과 1.0.33 설치본 `check.ps1`. 보관 제보 53건 중 51건이 1.0.x 판이라 걷은 뒤에는
+  그 대조가 답이 같음을 보이는 기준이 못 된다 - 걷기 전 마지막으로 53건 출력을 남기고, 그 뒤 기준은 1.1 판 제보로 다시 세운다.
 - 치명타 상한 감점이 `콤보만` 아티팩트와 값에 넣지 않은 레벨 구간까지 깎는다(`CriticalCap.Penalty` 가 `Definition.MaxLevel` 을
   쓴다, 2026-12-01 검토, 확인 안 함).
 - `OfferAdvisor` 가 밀려나는 석판 이름에 `InstanceName` 을 쓰지 않아 합성 석판이 "..." 으로 보일 수 있고(`DiscardAdvisor` 는 쓴다),
