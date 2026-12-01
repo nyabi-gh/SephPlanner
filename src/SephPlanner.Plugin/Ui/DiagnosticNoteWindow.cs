@@ -114,7 +114,7 @@ namespace SephPlanner.Plugin.Ui
             {
                 if (label == null) continue;
                 var chosen = string.Equals(_selected, category.Id, StringComparison.Ordinal);
-                label.text = (chosen ? "● " : "○ ") + category.Label;
+                label.text = (chosen ? Skin.FilledDot : Skin.EmptyDot) + " " + category.Label;
                 label.color = chosen ? NativeSkin.Mint : NativeSkin.Text;
             }
         }

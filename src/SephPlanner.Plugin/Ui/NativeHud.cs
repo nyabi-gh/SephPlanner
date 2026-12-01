@@ -829,7 +829,7 @@ namespace SephPlanner.Plugin.Ui
                 if (pinned > 0)
                 {
                     lines.Add(
-                        Tr("강화칸 우선 {0}: 좋은 강화칸을 먼저 받도록 배치합니다.", new string('★', pinned)) +
+                        Tr("강화칸 우선 {0}: 좋은 강화칸을 먼저 받도록 배치합니다.", string.Concat(System.Linq.Enumerable.Repeat(_skin.StarMark, pinned))) +
                         (reason == CharmInactiveReason.Weapon
                             ? Tr(" 꺼져 있어도 자리는 이 지정대로 잡습니다.")
                             : ""));

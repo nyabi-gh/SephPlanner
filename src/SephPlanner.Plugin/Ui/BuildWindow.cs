@@ -523,7 +523,7 @@ namespace SephPlanner.Plugin.Ui
 
         /// <summary>단계를 기호로. 양수는 ★, 음수는 양보 표시를 단계 수만큼.</summary>
         private string Marks(int level) =>
-            level > 0 ? new string('★', level) : Repeat(Skin.YieldMark, -level);
+            level > 0 ? Repeat(Skin.StarMark, level) : Repeat(Skin.YieldMark, -level);
 
         private static string Repeat(string mark, int count)
         {
@@ -536,7 +536,7 @@ namespace SephPlanner.Plugin.Ui
         /// 줄 앞의 단계 표시. 폭이 흔들리지 않게 네 칸으로 맞춘다 - 누를 때마다 이름이 좌우로
         /// 밀리면 연달아 누르기가 어렵다.
         /// </summary>
-        private string PinMark(int level) => level == 0 ? "○   " : Marks(level).PadRight(4);
+        private string PinMark(int level) => (level == 0 ? Skin.EmptyDot : Marks(level)).PadRight(4);
 
         private static int Count(Dictionary<string, int> counts, string id) =>
             counts != null && counts.TryGetValue(id, out var value) ? value : 0;
@@ -793,6 +793,7 @@ namespace SephPlanner.Plugin.Ui
                 Widgets.Row(_options, b * 0.3f);
                 Widgets.Fixed(_options, b * 1.3f);
                 _dot = skin.FilledDot + " ";
+                _emptyDot = skin.EmptyDot + " ";
                 _retain = Widgets.Clickable("Retain", _options, skin, b * 0.75f, NativeSkin.TextDim, () => onRetain(_entry));
                 Widgets.Fixed(_retain.rectTransform, b * 1.3f, b * 4.8f);
                 _deactivation = Widgets.Clickable("Deactivation", _options, skin, b * 0.75f, NativeSkin.TextDim, () => onDeactivation(_entry));
@@ -807,6 +808,7 @@ namespace SephPlanner.Plugin.Ui
             }
 
             private readonly string _dot;
+            private readonly string _emptyDot;
 
             public Entry Entry => _entry;
             public RectTransform Rect => _background.rectTransform;
@@ -826,7 +828,7 @@ namespace SephPlanner.Plugin.Ui
                 var isCharm = entry.EntityId != 0;
                 _size.minHeight = _size.preferredHeight = _base * (isCharm ? 2.9f : 1.5f);
                 Widgets.SetActive(_options, isCharm);
-                _name.text = (entry.Mark ?? (entry.Selected ? "● " : "○ ")) + entry.Name;
+                _name.text = (entry.Mark ?? (entry.Selected ? _dot : _emptyDot)) + entry.Name;
                 _name.color = entry.Selected ? NativeSkin.Mint : NativeSkin.Text;
                 _detail.text = entry.Detail;
                 _retain.text = (entry.Retained ? _dot : "") + Tr("사용 유지");
