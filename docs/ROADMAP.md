@@ -105,14 +105,6 @@
 
 ### 솔버
 
-- **못 옮기는 아이템을 빼는 추천을 낸다**(2026-12-01 검토 H6, 코드로 확인). `OfferAdvisor.Trials` 는 `Retained`·`CannotDiscard`·
-  석판 채움만 거르고 `charm.Immovable` 을 보지 않는다. 시나리오 동행 증표나 저주로 못 박힌 아티팩트가 든 꽉 찬 가방에서 그것을
-  밀어내는 미리보기와 부푼 증가분이 나올 수 있다. `DiscardAdvisor` 도 `IsFiller` 는 거르지만 `CannotDiscard` 가 아닌 못 박힌
-  아티팩트는 거르지 않는다. 또 `PlanFingerprint.Placement` 가 `Immovable` 을 해시에 넣지 않아, 번호는 그대로인 채 못 박힘만
-  바뀌면 다시 계산하지 않는다 - 넣을 때는 옛 재현 자료가 깨지지 않게 참일 때만 더한다. 답이 바뀌므로 보관 제보 대조를 붙인다.
-- **지정 콤보 진행도가 꺼진 나침반을 이웃으로 센다**(2026-12-01 검토 H7, 코드로 확인). `PriorityPlacement.Contribute` 는 자기
-  카테고리를 셀 때는 `activity` 를 넘기지만 바로 아래 `ComboCounting.CountFor` 는 활성 없는 오버로드를 불러, 이웃의 꺼진 나침반까지
-  콤보 수에 넣는다(`PositionalWorth` 는 넘긴다). 답이 바뀌므로 보관 제보 대조를 붙인다.
 - 치명타 상한 감점이 `콤보만` 아티팩트와 값에 넣지 않은 레벨 구간까지 깎는다(`CriticalCap.Penalty` 가 `Definition.MaxLevel` 을
   쓴다, 2026-12-01 검토, 확인 안 함).
 - `OfferAdvisor` 가 밀려나는 석판 이름에 `InstanceName` 을 쓰지 않아 합성 석판이 "..." 으로 보일 수 있고(`DiscardAdvisor` 는 쓴다),
