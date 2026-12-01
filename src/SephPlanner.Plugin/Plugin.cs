@@ -1543,7 +1543,8 @@ namespace SephPlanner.Plugin
         /// </summary>
         private void ToggleMove()
         {
-            if (!_hud.IsAlive) return;
+            // 숨긴 패널은 보이지 않을 뿐 살아 있다. 그대로 이동에 들어가면 보이지 않는 패널을 끌면서 일시정지 창까지 막는다.
+            if (!_hud.IsAlive || _hidden) return;
 
             SetMoving(!_moving);
             if (_moving)
